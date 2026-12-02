@@ -25,17 +25,34 @@ CONTROLS
   Controllers: stick or d-pad to move, any face button to jump
   Esc = back to title (resets the level, keeps the reveal choice)
 
-THE GAME
+THE GAME – Botond & Nika's story, about 2–3 minutes
+  1. Two homes: Botond starts at the Hungarian flag, Nika at the Ukrainian.
+     The path leads to Stockholm.
+  2. Sjöviksbacken, Liljeholmen: their first home. Bonus ledge: one stands
+     on the other's head to reach it ("Better together").
+  3. The harbour: Bálint and Peti wave next to Courage. When BOTH walk to
+     the end of the dock, they set sail.
+  4. Sailing to Ekholmen (top-down):
+       Botond  A / D        steer
+       Nika    ← / →        trim the sail – keep the marker in the GREEN
+     Follow the yellow arrow through the red/green buoys. Bumping an
+     island only slows the boat. After 75 s the sea starts helping, so
+     nobody can get stuck.
+  5. Rönninge, Barrstigen 5: the crate waits in the back garden. BOTH
+     players jump into it: 3-2-1 and the reveal.
   - Nobody can die. Enemies just bounce you. Falling = instant respawn.
   - If one player falls far behind, they pop up next to their partner.
-  - Players can stand on each other's heads (needed for the bonus ledge).
-  - At the end, BOTH players must jump into the crate. Then 3-2-1 and reveal.
 
 FILES YOU CAN EDIT (Notepad is fine)
   config.js   – reveal texts, colours, music, crate rule
   level.js    – the level map (or press F2 in the operator menu for the
                 editor; Ctrl+S in the editor downloads a new level.js)
   assets/player1.png, assets/player2.png – the characters
+
+FOR DEVELOPERS (needs Node.js; not needed to play)
+  node tools/make-sprites.js   redraws the characters in assets/ (colours
+                               and looks are at the top of the file)
+  node tools/test-game.js      plays the whole game through headlessly
 
 REPLACING THE CHARACTERS
   See sprite-templates/. Each character is ONE png: 6 frames side by side,

@@ -205,9 +205,10 @@ function buildWorld() {
   if (crate) for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 3; dx++) if (grid[crate.ty + dy]) grid[crate.ty + dy][crate.tx + dx] = 'c';
   if (!spawns[0]) spawns[0] = { x: 2 * T, y: 0 };
   if (!spawns[1]) spawns[1] = { x: spawns[0].x + 48, y: spawns[0].y };
+  buildStory();
 }
 const tile = (tx, ty) => (tx < 0 || tx >= GW) ? 'S' : (ty < 0 || ty >= GH) ? '.' : grid[ty][tx];
-const SOLID = new Set(['#', 'B', '?', 'S', 'U', 'c']);
+const SOLID = new Set(['#', 'B', '?', 'S', 'U', 'c', '=']);
 const solid = c => SOLID.has(c);
 
 // --------------------------------------------------------------- physics
@@ -269,9 +270,9 @@ function cutsceneTarget(p) {
 function updatePlayer(p, dt) {
   const I = inp[p.i];
   const target = cutsceneTarget(p);
-  const frozen = target !== null;
+  const frozen = target !== null || !!fade;
   let dir = frozen ? 0 : (I.right ? 1 : 0) - (I.left ? 1 : 0);
-  if (frozen) {
+  if (target !== null) {
     const d = target - (p.x + p.w / 2);
     if (Math.abs(d) > 5) dir = Math.sign(d);
     else { p.vx = 0; p.x += d * 0.15; p.face = p.i === crate.leftIdx ? 1 : -1; }   // ease onto the mark
@@ -302,7 +303,10 @@ function updatePlayer(p, dt) {
     const a = tile(Math.floor((p.x - 6) / T), ty), b = tile(Math.floor((p.x + p.w + 6) / T), ty);
     if ((solid(a) || a === '-') && (solid(b) || b === '-')) { p.safe.x = p.x; p.safe.y = p.y; }
   }
-  // fell out of the world
+  // splash into the water / fell out of the world
+  const wty = Math.floor((p.y + p.h) / T), inW = tile(Math.floor((p.x + p.w / 2) / T), wty) === 'W';
+  if (inW && !p.inWater) splash(p.x + p.w / 2, wty * T + 6);
+  p.inWater = inW;
   if (p.y > GH * T + 80) respawn(p, p.safe.x, p.safe.y - 8);
 
   p.anim += Math.abs(p.vx) * dt * 0.05;
@@ -498,11 +502,13 @@ function startGame() {
   buildWorld();
   players = [makePlayer(0), makePlayer(1)];
   palFrom = palTo = 'N'; palT = 1; revealT = -1; score = 0; playT = 0;
+  resetStory();
   updateCamera(0, true);
   state = 'play';
   playMusic(C.music);
 }
 function toTitle() {
+  resetStory();
   buildWorld(); players = [makePlayer(0), makePlayer(1)];
   palFrom = palTo = 'N'; palT = 1; revealT = -1; state = 'title'; updateCamera(0, true);
   if (musicEl) { musicEl.pause(); musicEl = null; }
@@ -561,20 +567,553 @@ function update(dt) {
     }
     shake = Math.max(0, shake - dt);
     updateCamera(dt);
+    updateStory(dt);
+  } else if (state === 'sail') {
+    if (kp('Escape')) { toTitle(); pressedKeys.clear(); return; }
+    updateSail(dt);
   } else if (state === 'editor') {
     updateEditor(dt);
   }
   for (const b of bumps) b.t += dt;
   bumps = bumps.filter(b => b.t < 0.2);
   flash = Math.max(0, flash - dt * 1.5);
+  updateFade(dt);
   updateParticles(dt);
   buildPalette();
   pressedKeys.clear();
 }
 
+// ================================================================== STORY
+// Story decorations and captions come from level.js (window.PROPS).
+// "x" is a tile column; things stand on the first solid surface there.
+const PROPS_SRC = window.PROPS || [];
+let props = [], captions = [], capQueue = [], capCur = null;
+let sailed = false, board = null, arrive = null, lilStar = null, fade = null;
+const npcImgs = {};
+function groundTop(tx) {
+  for (let ty = 0; ty < GH; ty++) { const c = tile(tx, ty); if (solid(c) && c !== 'c') return ty * T; }
+  return GH * T;
+}
+function buildStory() {
+  props = []; captions = []; board = null; arrive = null;
+  for (const s of PROPS_SRC) {
+    const p = Object.assign({}, s, { wx: s.x * T });
+    if (s.type === 'caption') { p.shown = false; captions.push(p); continue; }
+    if (s.type === 'board') { board = p; continue; }
+    if (s.type === 'arrive') { arrive = p; continue; }
+    if (s.type === 'npc' && !npcImgs[s.sprite]) { const im = new Image(); im.src = s.sprite; npcImgs[s.sprite] = im; }
+    p.gy = groundTop(s.x);
+    props.push(p);
+  }
+}
+function resetStory() { sailed = false; lilStar = null; fade = null; sail = null; capQueue = []; capCur = null; }
+
+// ---- captions: a banner near the top, one at a time
+function showCard(text, sub) { capQueue = []; capCur = { text, sub, t: 0 }; }
+function tickCaption(dt) {
+  if (capCur) { capCur.t += dt; if (capCur.t > 4.5) capCur = null; }
+  if (!capCur && capQueue.length) { const c = capQueue.shift(); capCur = { text: c.text, sub: c.sub, t: 0 }; }
+}
+function drawCaption() {
+  if (!capCur) return;
+  const t = capCur.t, a = clamp(Math.min(t / 0.4, (4.5 - t) / 0.6), 0, 1);
+  if (a <= 0) return;
+  const y = 96 - (1 - Math.min(1, t / 0.4)) * 10;
+  ctx.globalAlpha = a;
+  ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.fillRect(0, y - 30, VW, capCur.sub ? 64 : 42);
+  bigText(capCur.text, VW / 2, y, 22, '#fff', P.textShadow);
+  if (capCur.sub) smallText(capCur.sub, VW / 2, y + 25, 15, '#fff', 'center');
+  ctx.globalAlpha = 1;
+}
+
+// ---- fade to black with an optional story card in the middle
+function startFade(mid, text, sub, hold = 1.2) { fade = { t: 0, out: 0.9, hold, inn: 0.9, mid, text, sub, done: false }; }
+function updateFade(dt) {
+  if (!fade) return;
+  fade.t += dt;
+  if (!fade.done && fade.t >= fade.out) { fade.done = true; if (fade.mid) fade.mid(); }
+  if (fade && fade.t >= fade.out + fade.hold + fade.inn) fade = null;
+}
+function drawFade() {
+  if (!fade) return;
+  const { t, out, hold, inn } = fade;
+  const a = t < out ? t / out : t < out + hold ? 1 : 1 - (t - out - hold) / inn;
+  ctx.fillStyle = `rgba(8,10,24,${clamp(a, 0, 1)})`; ctx.fillRect(0, 0, VW, VH);
+  if (fade.text) {
+    const ta = clamp(Math.min((t - out * 0.6) / 0.5, (out + hold + inn * 0.4 - t) / 0.5), 0, 1);
+    if (ta > 0) {
+      ctx.globalAlpha = ta;
+      bigText(fade.text, VW / 2, VH / 2 - 8, 26, '#fff', '#22253a');
+      if (fade.sub) smallText(fade.sub, VW / 2, VH / 2 + 26, 17, '#ffe9b0', 'center');
+      ctx.globalAlpha = 1;
+    }
+  }
+}
+
+// ---- per-frame story logic while playing
+function updateStory(dt) {
+  const lead = Math.max(...players.map(p => p.x + p.w / 2));
+  for (const c of captions) if (!c.shown && lead >= c.wx) { c.shown = true; capQueue.push(c); }
+  tickCaption(dt);
+  if (board && !sailed && !fade && players.every(p => p.x + p.w / 2 >= board.wx && p.ground)) {
+    SFX.lamp();
+    startFade(startSail, 'Cast off!', null, 1.3);
+  }
+  updateStar(dt);
+}
+function arriveRonninge() {
+  sailed = true; sail = null; state = 'play'; playT = 2;
+  const ax = arrive ? arrive.wx : players[0].x, gy = groundTop(Math.floor(ax / T) + 1);
+  players.forEach((p, i) => {
+    p.x = ax + 4 + i * 30; p.y = gy - p.h - 1; p.vx = p.vy = 0; p.face = 1; p.offT = 0;
+    p.safe = { x: p.x, y: p.y };
+  });
+  lilStar = { x: ax + 30, y: gy - 120, hidden: false };
+  updateCamera(0, true);
+}
+
+// ---- the little star that joined them at Ekholmen
+function updateStar(dt) {
+  const s = lilStar; if (!s) return;
+  const [a, b] = players;
+  let tx = (a.x + b.x + a.w) / 2, ty = Math.min(a.y, b.y) - 56 + Math.sin(time * 2) * 5, k = 2.2;
+  if (crate && crate.state === 'drumroll') {
+    tx = crate.x + crate.w / 2; ty = crate.y + crate.h / 2; k = 3;
+    if (crate.t > 1.2 && !s.hidden) { s.hidden = true; tone(1568, 0.5, 'triangle', 0.05); tone(2093, 0.6, 'triangle', 0.035, null, 0.08); sparkle(s.x, s.y); }
+  } else if (revealT >= 0) {
+    // it comes back to float above the two of them during the hug
+    if (revealT >= HUG_AT + 0.6) s.hidden = false;
+    ty = Math.min(a.y, b.y) - 44 + Math.sin(time * 2) * 3;
+  }
+  s.x += (tx - s.x) * Math.min(1, dt * k); s.y += (ty - s.y) * Math.min(1, dt * k);
+  if (!s.hidden && Math.random() < dt * 6) particles.push({ x: s.x + rnd(-4, 4), y: s.y + rnd(-4, 4), vx: rnd(-10, 10), vy: rnd(10, 30), g: 0, life: 0.6, size: 2, spark: '#fff6c8', rot: 0, vr: 0 });
+}
+function drawStar(sx, sy, r) {
+  const tw = 1 + Math.sin(time * 7) * 0.12;
+  ctx.fillStyle = 'rgba(255,226,120,0.28)'; ctx.beginPath(); ctx.arc(sx, sy, r * 2.4 * tw, 0, 7); ctx.fill();
+  ctx.fillStyle = '#ffd95a'; star(sx, sy, r * 1.15 * tw);
+  ctx.fillStyle = '#fff6c8'; star(sx, sy, r * 0.55 * tw);
+}
+
+// ---- falling in the water
+function splash(x, y) {
+  for (let i = 0; i < 12; i++) particles.push({ x: x + rnd(-8, 8), y, vx: rnd(-90, 90), vy: -rnd(120, 300), g: 1400, life: 0.7, size: 3, spark: P.waterLight, rot: 0, vr: 0 });
+  noise(0.35, 0.09, 0, false, 1400);
+}
+
+// ================================================================ SCENERY
+const par = (wx, f) => VW / 2 + (wx - (cam.x + VW / 2)) * f;   // parallax screen x
+function drawBackdrop(groundY) {     // far layer: between the far and near hills
+  for (const p of props) {
+    if (p.type === 'skyline') drawSkyline(par(p.wx, 0.3), groundY - 18);
+    else if (p.type === 'forest') drawForest(p, groundY);
+  }
+}
+function drawSkyline(cx, by) {
+  if (cx < -400 || cx > VW + 400) return;
+  ctx.fillStyle = 'rgba(52,72,130,0.32)';
+  for (let i = -9; i <= 9; i++) {                     // city blocks
+    const h = 26 + hash(i, 7) * 46, w = 26 + hash(i, 3) * 14;
+    ctx.fillRect(cx + i * 30 - w / 2, by - h, w, h);
+  }
+  // City Hall: tower with a lantern and the three crowns
+  ctx.fillRect(cx - 110, by - 64, 80, 64);
+  ctx.fillRect(cx - 60, by - 168, 26, 168);
+  ctx.fillRect(cx - 55, by - 186, 16, 18);
+  ctx.fillRect(cx - 48.5, by - 204, 3, 18);
+  ctx.fillStyle = 'rgba(232,194,74,0.8)';
+  for (let k = -1; k <= 1; k++) { const x = cx - 47 + k * 4; ctx.fillRect(x - 1.5, by - 210 + (k ? 3 : 0), 3, 3); }
+  // Riddarholmen church and its open spire
+  ctx.fillStyle = 'rgba(52,72,130,0.32)';
+  ctx.fillRect(cx + 60, by - 70, 34, 70);
+  ctx.beginPath(); ctx.moveTo(cx + 62, by - 70); ctx.lineTo(cx + 77, by - 175); ctx.lineTo(cx + 92, by - 70); ctx.fill();
+  // the Globe
+  ctx.beginPath(); ctx.arc(cx + 200, by, 38, Math.PI, 0); ctx.fill();
+}
+function drawForest(p, groundY) {
+  const x0 = p.wx, x1 = (p.x1 || p.x + 60) * T;
+  for (let wx = x0, i = 0; wx < x1; wx += 22, i++) {
+    const sx = par(wx, 0.6); if (sx < -40 || sx > VW + 40) continue;
+    const h = 60 + hash(i, 11) * 50, y = groundY - 6 - hash(i, 5) * 10;
+    if (hash(i, 9) > 0.45) {                          // pine
+      ctx.fillStyle = 'rgba(30,90,52,0.55)';
+      ctx.beginPath(); ctx.moveTo(sx - 16, y); ctx.lineTo(sx, y - h); ctx.lineTo(sx + 16, y); ctx.fill();
+    } else {                                          // birch / leafy
+      ctx.fillStyle = 'rgba(58,120,60,0.5)';
+      ctx.beginPath(); ctx.arc(sx, y - h * 0.65, 20, 0, 7); ctx.arc(sx + 10, y - h * 0.5, 16, 0, 7); ctx.fill();
+    }
+  }
+}
+function drawProps() {               // world layer, before the tiles
+  for (const p of props) {
+    const x = Math.round(p.wx - cam.x), gy = Math.round(p.gy - cam.y);
+    if (x < -700 || x > VW + 400) continue;
+    switch (p.type) {
+      case 'flag': drawFlag(x + 16, gy, p.country); break;
+      case 'sign': drawSign(x + 16, gy, p.text, p.style); break;
+      case 'apartment': drawApartment(x, gy); break;
+      case 'house': drawHouse(x, p); break;
+      case 'mailbox': drawMailbox(x + 16, gy); break;
+      case 'tree': drawTree(x + 16, gy); break;
+      case 'npc': drawNpc(x + 16, gy, p); break;
+      case 'boat': if ((p.at === 'jetty') === sailed) drawBoatSide(x, 14 * T + 10 - cam.y); break;
+    }
+  }
+}
+function drawFlag(x, gy, country) {
+  ctx.fillStyle = '#8d939c'; ctx.fillRect(x - 2, gy - 118, 4, 118);
+  ctx.fillStyle = '#e8c24a'; ctx.beginPath(); ctx.arc(x, gy - 120, 4, 0, 7); ctx.fill();
+  const cols = country === 'HU' ? ['#ce2939', '#ffffff', '#477050'] : ['#0057b7', '#ffd700'];
+  const fw = 46, fh = 30, n = cols.length;
+  for (let i = 0; i < fw; i += 2) {
+    const wave = Math.sin(time * 4 - i * 0.18) * 2 * (i / fw);
+    for (let k = 0; k < n; k++) { ctx.fillStyle = cols[k]; ctx.fillRect(x + 2 + i, gy - 114 + wave + k * fh / n, 2, fh / n + 0.5); }
+  }
+}
+function drawSign(x, gy, text, style) {
+  ctx.font = 'bold 11px "Segoe UI", sans-serif';
+  const w = ctx.measureText(text).width + 14;
+  if (style === 'street') {      // Stockholm street sign: blue, white border
+    ctx.fillStyle = '#8d939c'; ctx.fillRect(x - 2, gy - 62, 4, 62);
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(x - w / 2 - 2, gy - 80, w + 4, 22);
+    ctx.fillStyle = '#1d4f91'; ctx.fillRect(x - w / 2, gy - 78, w, 18);
+    ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.fillText(text, x, gy - 65); ctx.textAlign = 'left';
+  } else {
+    ctx.fillStyle = P.woodDark; ctx.fillRect(x - 3, gy - 46, 6, 46);
+    ctx.fillStyle = P.woodDark; ctx.fillRect(x - w / 2 - 2, gy - 66, w + 4, 24);
+    ctx.fillStyle = P.wood; ctx.fillRect(x - w / 2, gy - 64, w, 20);
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.fillText(text, x, gy - 50); ctx.textAlign = 'left';
+  }
+}
+function drawApartment(x, gy) {      // a modern Liljeholmen block
+  const w = 330, fl = 7, fh = 30, top = gy - fl * fh - 8;
+  ctx.fillStyle = '#d9d4ca'; ctx.fillRect(x, top, w, gy - top);
+  ctx.fillStyle = '#3e434c'; ctx.fillRect(x - 4, top - 6, w + 8, 8);
+  for (let f = 0; f < fl; f++) {
+    const y = gy - (f + 1) * fh;
+    for (let i = 0; i < 8; i++) {
+      const wx = x + 12 + i * 40;
+      const lit = f === 3 && i === 5;                 // one warm window
+      ctx.fillStyle = lit ? '#ffd77a' : (hash(i, f) > 0.75 ? '#7d93a8' : '#5d7286');
+      ctx.fillRect(wx, y + 6, 26, 18);
+      if (f > 0 && i % 2 === 0) {                      // glass balconies
+        ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.fillRect(wx - 4, y + 16, 64, 10);
+        ctx.fillStyle = '#3e434c'; ctx.fillRect(wx - 4, y + 15, 64, 2);
+      }
+    }
+  }
+  ctx.fillStyle = '#4b5563'; ctx.fillRect(x, gy - 30, w, 30);              // glass ground floor
+  ctx.fillStyle = 'rgba(190,220,240,0.55)'; for (let i = 0; i < 6; i++) ctx.fillRect(x + 8 + i * 54, gy - 26, 46, 26);
+}
+function drawHouse(x0, p) {          // Barrstigen 5: split-level, one storey at the front, two at the back
+  const tx = p.x, yS = groundTop(tx) - cam.y, yG = groundTop(tx + 7) - cam.y;
+  const dep = 256, split = 160, yR = yS - 86;
+  ctx.save();
+  ctx.beginPath(); ctx.moveTo(x0, yS); ctx.lineTo(x0, yR); ctx.lineTo(x0 + dep, yR - 3); ctx.lineTo(x0 + dep, yG);
+  ctx.lineTo(x0 + split, yG); ctx.lineTo(x0 + split, yS); ctx.closePath();
+  ctx.fillStyle = '#e4e7ea'; ctx.fill(); ctx.clip();
+  ctx.fillStyle = '#cfd4d9'; for (let y = yR + 6; y < yG; y += 7) ctx.fillRect(x0, y, dep, 1);   // light grey panelling
+  ctx.restore();
+  // windows with blue-grey trim; patio door on the garden level
+  const win = (x, y, w, h) => { ctx.fillStyle = '#7c8ea3'; ctx.fillRect(x - 3, y - 3, w + 6, h + 6); ctx.fillStyle = '#a9c4dc'; ctx.fillRect(x, y, w, h); ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.fillRect(x + 3, y + 3, 4, h - 6); };
+  win(x0 + 22, yR + 26, 22, 22);                 // small frosted window
+  win(x0 + 96, yR + 20, 36, 44);
+  win(x0 + 196, yR + 20, 40, 44);
+  win(x0 + 190, yS + 14, 50, yG - yS - 20);     // patio doors to the back garden
+  // flat dark roof, red-brown gable trim, chimney with two dishes, old TV aerial
+  ctx.fillStyle = '#3b4250'; ctx.fillRect(x0 - 10, yR - 8, dep + 20, 9);
+  ctx.fillStyle = '#b5532f'; ctx.fillRect(x0 - 10, yR - 10, dep + 20, 3);
+  ctx.fillStyle = '#5b5f66'; ctx.fillRect(x0 + 40, yR - 34, 18, 26);
+  ctx.fillStyle = '#e8eaed'; ctx.beginPath(); ctx.ellipse(x0 + 68, yR - 22, 6, 8, -0.4, 0, 7); ctx.ellipse(x0 + 30, yR - 18, 5, 7, 0.4, 0, 7); ctx.fill();
+  ctx.fillStyle = '#555'; ctx.fillRect(x0 + 236, yR - 50, 2, 42); ctx.fillRect(x0 + 226, yR - 46, 22, 2); ctx.fillRect(x0 + 229, yR - 38, 16, 2);
+  // entrance canopy on a white post, and the number 5
+  ctx.fillStyle = '#2c2f36'; ctx.fillRect(x0 - 40, yR + 16, 40, 5);
+  ctx.fillStyle = '#f4f4f4'; ctx.fillRect(x0 - 38, yR + 21, 5, yS - yR - 21);
+  ctx.fillStyle = '#4a4f57'; ctx.font = '900 18px "Arial Black", sans-serif'; ctx.fillText('5', x0 + 58, yR + 46);
+  // wooden deck (porch) on the garden side
+  ctx.fillStyle = P.woodDark; ctx.fillRect(x0 + dep, yG - 10, 70, 10);
+  ctx.fillStyle = P.wood; ctx.fillRect(x0 + dep, yG - 12, 70, 4);
+  for (let i = 0; i <= 70; i += 14) ctx.fillRect(x0 + dep + i, yG - 34, 3, 22);
+  ctx.fillRect(x0 + dep, yG - 36, 72, 3);
+  // overgrown front garden: honeysuckle, the red-tipped shrub, a round green one, lavender
+  const bush = (x, y, r, c1, c2) => { ctx.fillStyle = c1; ctx.beginPath(); ctx.arc(x, y - r, r, 0, 7); ctx.arc(x + r * 0.8, y - r * 0.7, r * 0.8, 0, 7); ctx.arc(x - r * 0.8, y - r * 0.6, r * 0.7, 0, 7); ctx.fill(); if (c2) { ctx.fillStyle = c2; for (let i = 0; i < 6; i++) ctx.fillRect(x - r + hash(i, 1) * r * 2, y - r * 2 + hash(i, 2) * r, 3, 3); } };
+  bush(x0 - 70, yS, 20, '#8fbf4a', '#c8e07a');
+  bush(x0 - 22, yS, 15, '#5f8f3a', '#c0552e');
+  bush(x0 + 14, yS, 22, '#3f7f3a');
+  for (let i = 0; i < 14; i++) { ctx.fillStyle = i % 4 === 0 ? '#d9443a' : '#8f7bd0'; ctx.fillRect(x0 - 130 + i * 6, yS - 6 - (i % 3) * 2, 3, 4); }
+}
+function drawMailbox(x, gy) {
+  ctx.save(); ctx.translate(x, gy); ctx.rotate(0.16);
+  ctx.fillStyle = '#6b7078'; ctx.fillRect(-2, -38, 4, 38);
+  ctx.fillStyle = '#c3c7cc'; ctx.fillRect(-10, -52, 20, 15);
+  ctx.fillStyle = '#9aa0a8'; ctx.fillRect(-10, -42, 20, 3);
+  ctx.restore();
+}
+function drawTree(x, gy) {
+  ctx.fillStyle = '#6a4a32'; ctx.fillRect(x - 5, gy - 60, 10, 60);
+  ctx.fillStyle = P.hillNear; ctx.beginPath(); ctx.arc(x, gy - 84, 30, 0, 7); ctx.arc(x - 24, gy - 66, 20, 0, 7); ctx.arc(x + 24, gy - 66, 22, 0, 7); ctx.fill();
+  ctx.fillStyle = P.bush; ctx.beginPath(); ctx.arc(x - 8, gy - 92, 16, 0, 7); ctx.fill();
+}
+function drawNpc(x, gy, p) {
+  const im = npcImgs[p.sprite];
+  if (im && im.complete && im.naturalWidth) {
+    const fw = im.naturalWidth / 6, f = Math.floor(time * 2 + p.x) % 2 ? 5 : 0;
+    ctx.save(); ctx.translate(x, gy); ctx.scale(-1, 1);   // facing the arriving players
+    ctx.drawImage(im, f * fw, 0, fw, im.naturalHeight, -16, -48, 32, 48);
+    ctx.restore();
+  }
+  const near = players.some(q => Math.abs(q.x - p.wx) < 360);
+  if (near && p.name) smallText(p.name, x, gy - 56, 12, '#fff', 'center');
+}
+function drawBoatSide(x, wl) {       // "Courage": white hull, red bottom
+  const y = wl + Math.sin(time * 1.5) * 1.5;
+  ctx.save();
+  ctx.beginPath(); ctx.moveTo(x + 4, y - 26); ctx.lineTo(x + 206, y - 32); ctx.lineTo(x + 182, y + 4); ctx.lineTo(x + 22, y + 6); ctx.closePath();
+  ctx.fillStyle = '#f7f7f5'; ctx.fill(); ctx.clip();
+  ctx.fillStyle = '#c0392b'; ctx.fillRect(x, y - 3, 220, 20);
+  ctx.fillStyle = '#1f3b6e'; ctx.fillRect(x, y - 7, 220, 2);
+  ctx.restore();
+  ctx.fillStyle = '#1f3b6e'; ctx.font = 'italic 900 12px "Arial Black", sans-serif'; ctx.fillText('COURAGE', x + 26, y - 12);
+  ctx.fillStyle = '#f2f2ef'; ctx.fillRect(x + 64, y - 40, 62, 13);                  // cabin
+  ctx.fillStyle = '#5d7286'; for (let i = 0; i < 3; i++) ctx.fillRect(x + 72 + i * 18, y - 37, 10, 6);
+  ctx.fillStyle = '#cfd4d8'; ctx.fillRect(x + 104, y - 300, 3, 270);                 // mast
+  ctx.strokeStyle = 'rgba(80,80,80,0.6)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(x + 105, y - 298); ctx.lineTo(x + 204, y - 32); ctx.moveTo(x + 105, y - 298); ctx.lineTo(x + 8, y - 27); ctx.stroke();
+  ctx.fillStyle = '#7a7f86'; ctx.fillRect(x + 30, y - 52, 78, 3);                    // boom
+  ctx.fillStyle = '#f3ecd8'; ctx.beginPath(); ctx.ellipse(x + 68, y - 55, 38, 5, 0, 0, 7); ctx.fill();   // furled sail
+  ctx.fillStyle = '#006aa7'; ctx.fillRect(x + 6, y - 50, 16, 10);                    // Swedish ensign
+  ctx.fillStyle = '#fecc00'; ctx.fillRect(x + 11, y - 50, 3, 10); ctx.fillRect(x + 6, y - 46, 16, 3);
+  ctx.fillStyle = '#7a7f86'; ctx.fillRect(x + 5, y - 52, 2, 26);
+}
+
+// ================================================================ SAILING
+// Top-down mini-game: player 1 steers (rudder), player 2 trims the sail.
+// The wind blows from the west. The sail drives the boat best when it is
+// set to the angle the current heading needs: the green zone on the meter.
+const SEA = { w: 2600, h: 1300, windTo: 0.15 };
+const ISLES = [
+  { parts: [[650, 520, 110], [690, 700, 120], [640, 880, 110], [700, 1060, 120], [650, 1230, 110]] },
+  { parts: [[1250, 80, 120], [1220, 260, 120], [1280, 440, 120], [1240, 620, 110], [1270, 780, 100]] },
+  { parts: [[1850, 150, 130], [1880, 330, 100]] },
+  { parts: [[1880, 860, 90], [1860, 1000, 120], [1830, 1180, 120]] },
+  { name: 'Ekholmen', parts: [[2330, 600, 140], [2400, 470, 100], [2390, 770, 110], [2480, 620, 120]] },
+  { parts: [[420, 930, 30]] }, { parts: [[960, 420, 36]] }, { parts: [[1000, 1010, 40]] },
+  { parts: [[1560, 300, 40]] }, { parts: [[1590, 1010, 32]] }, { parts: [[2060, 300, 42]] }, { parts: [[2060, 1010, 46]] },
+];
+const GATES = [[650, 240], [1250, 1070], [1850, 600]];
+const GOAL = { x: 2150, y: 620 };
+let sail = null;
+const angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
+function polar(off) {   // how fast the boat can go at this angle to the wind (0 = straight into it)
+  const pts = [[0, 0.2], [0.55, 0.25], [0.9, 0.8], [1.57, 1], [2.4, 0.95], [3.15, 0.8]];
+  for (let i = 1; i < pts.length; i++) if (off <= pts[i][0]) {
+    const [a, va] = pts[i - 1], [b, vb] = pts[i];
+    return va + (vb - va) * (off - a) / (b - a);
+  }
+  return 0.8;
+}
+function nextMark(s) { return s.gate < GATES.length ? { x: GATES[s.gate][0], y: GATES[s.gate][1] } : GOAL; }
+function startSail() {
+  state = 'sail';
+  sail = { x: 210, y: 650, h: -0.35, v: 40, sheet: 0.5, ideal: 0.5, eff: 1, t: 0, gate: 0, phase: 'sail', at: 0,
+    cam: { x: 0, y: 0 }, bumpT: 0, wakeT: 0, wake: [], fx: [], starP: null, lower: 0 };
+  sailCamera(true);
+  showCard('Sail to Ekholmen!', `${NAMES[0]} steers  ·  ${NAMES[1]} trims the sail`);
+}
+function sailCamera(snap) {
+  const s = sail;
+  const tx = clamp(s.x - VW / 2 + Math.cos(s.h) * 60, 0, SEA.w - VW), ty = clamp(s.y - VH / 2 + Math.sin(s.h) * 40, 0, SEA.h - VH);
+  const k = snap ? 1 : 0.06;
+  s.cam.x = lerp(s.cam.x, tx, k); s.cam.y = lerp(s.cam.y, ty, k);
+}
+function updateSail(dt) {
+  const s = sail;
+  s.t += dt; s.bumpT -= dt;
+  tickCaption(dt);
+  const windFrom = SEA.windTo + Math.PI;
+  if (s.phase === 'sail') {
+    const steer = (inp[0].right ? 1 : 0) - (inp[0].left ? 1 : 0);
+    const trim = (inp[1].right ? 1 : 0) - (inp[1].left ? 1 : 0);
+    const off = Math.abs(angDiff(s.h, windFrom));
+    s.ideal = clamp(0.12 + (off - 0.6) * 0.55, 0.12, 1.45);
+    const assist = s.t > 75;       // after a while the sea gently helps, so nobody gets stuck
+    let turn = steer * 1.6 * (0.45 + 0.55 * Math.min(1, s.v / 100));
+    if (assist) { const m = nextMark(s); turn += clamp(angDiff(Math.atan2(m.y - s.y, m.x - s.x), s.h), -1, 1) * 0.9; }
+    s.h += turn * dt;
+    s.sheet = clamp(s.sheet + trim * 1.1 * dt, 0, 1.5);
+    if (assist && !trim) s.sheet += (s.ideal - s.sheet) * Math.min(1, dt * 1.5);
+    s.eff = 1 - 0.65 * Math.min(1, Math.abs(s.sheet - s.ideal) / 0.55);
+    const want = Math.max(assist ? 85 : 35, 150 * polar(off) * s.eff);
+    s.v += (want - s.v) * Math.min(1, dt * 0.9);
+  } else {
+    // anchored at Ekholmen: drift to a stop, head to wind, lower the sail, dusk falls
+    s.at += dt;
+    s.v *= Math.pow(0.25, dt);
+    s.h += clamp(angDiff(windFrom, s.h), -1, 1) * 0.35 * dt;
+    s.lower = Math.min(1, s.at / 2.5);
+    if (s.at > 2.8 && !s.starP) s.starP = { x0: s.cam.x + VW * 0.72, y0: s.cam.y + 40, t: 0, landed: false };
+    if (s.starP) {
+      const p = s.starP; p.t += dt;
+      if (p.t > 3.2 && !p.landed) {
+        p.landed = true;
+        tone(1568, 0.6, 'triangle', 0.05); tone(2093, 0.8, 'triangle', 0.04, null, 0.12); tone(2637, 1.0, 'triangle', 0.03, null, 0.24);
+        for (let i = 0; i < 14; i++) s.fx.push({ x: s.x, y: s.y, vx: rnd(-60, 60), vy: rnd(-60, 60), life: 0.8, col: '#fff6c8' });
+      }
+    }
+    if (s.at > 8.6 && !fade) startFade(arriveRonninge, '…and some time later,', 'you found a home of your own.', 2.4);
+  }
+  // move + collide with islands (centre and bow) and the edge of the map
+  s.x += Math.cos(s.h) * s.v * dt; s.y += Math.sin(s.h) * s.v * dt;
+  for (const isl of ISLES) for (const [cx, cy, r] of isl.parts) {
+    for (const [ox, m] of [[0, r + 16], [16, r + 5]]) {
+      const px = s.x + Math.cos(s.h) * ox, py = s.y + Math.sin(s.h) * ox;
+      const dx = px - cx, dy = py - cy, d = Math.hypot(dx, dy);
+      if (d < m && d > 0) {
+        s.x += dx / d * (m - d); s.y += dy / d * (m - d); s.v *= 0.35;
+        if (s.bumpT <= 0) { SFX.bump(); s.bumpT = 0.6; }
+      }
+    }
+  }
+  s.x = clamp(s.x, 30, SEA.w - 30); s.y = clamp(s.y, 30, SEA.h - 30);
+  // marks
+  if (s.phase === 'sail') {
+    if (s.gate < GATES.length) {
+      const [gx, gy] = GATES[s.gate];
+      if (s.x > gx && Math.abs(s.y - gy) < 220) {
+        s.gate++; score += 3; SFX.coin();
+        for (let i = 0; i < 16; i++) s.fx.push({ x: gx, y: gy + rnd(-60, 60), vx: rnd(-80, 80), vy: rnd(-80, 80), life: 0.7, col: '#ffe14a' });
+      }
+    }
+    if (Math.hypot(s.x - GOAL.x, s.y - GOAL.y) < 85) { s.phase = 'anchor'; s.at = 0; showCard('Ekholmen', 'your favourite island'); SFX.lamp(); }
+  }
+  // wake + effects
+  s.wakeT -= dt;
+  if (s.wakeT <= 0 && s.v > 20) { s.wakeT = 0.08; s.wake.push({ x: s.x - Math.cos(s.h) * 20, y: s.y - Math.sin(s.h) * 20, life: 1.6 }); }
+  for (const w of s.wake) w.life -= dt;
+  s.wake = s.wake.filter(w => w.life > 0);
+  for (const f of s.fx) { f.x += f.vx * dt; f.y += f.vy * dt; f.life -= dt; }
+  s.fx = s.fx.filter(f => f.life > 0);
+  sailCamera(false);
+}
+
+function drawSail() {
+  const s = sail, cx = s.cam.x, cy = s.cam.y;
+  const g = ctx.createLinearGradient(0, 0, 0, VH); g.addColorStop(0, '#3a86c8'); g.addColorStop(1, '#2d70ae');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VH);
+  ctx.fillStyle = 'rgba(255,255,255,0.16)';                        // glints on the water
+  for (let gx = Math.floor(cx / 64) - 1; gx <= Math.floor((cx + VW) / 64) + 1; gx++)
+    for (let gy = Math.floor(cy / 64) - 1; gy <= Math.floor((cy + VH) / 64) + 1; gy++) {
+      const h = hash(gx, gy); if (h < 0.45) continue;
+      ctx.fillRect(gx * 64 + h * 40 - cx + Math.sin(time * 1.3 + h * 6) * 5, gy * 64 + hash(gy, gx) * 40 - cy, 8 + h * 10, 2);
+    }
+  for (const w of s.wake) {
+    ctx.strokeStyle = `rgba(255,255,255,${w.life * 0.35})`; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(w.x - cx, w.y - cy, 3 + (1.6 - w.life) * 9, 0, 7); ctx.stroke();
+  }
+  // islands, in layers so overlapping circles merge into one shape
+  const vis = (x, y, r) => x + r > cx - 40 && x - r < cx + VW + 40 && y + r > cy - 40 && y - r < cy + VH + 40;
+  for (const [col, d] of [['#62a9da', 24], ['#c8b6a2', 0], ['#a8987f', -6], ['#6ea24f', -14]]) {
+    ctx.fillStyle = col;
+    for (const isl of ISLES) for (const [x, y, r] of isl.parts) if (vis(x, y, r + d) && r + d > 4) { ctx.beginPath(); ctx.arc(x - cx, y - cy, r + d, 0, 7); ctx.fill(); }
+  }
+  for (const isl of ISLES) for (const [x, y, r] of isl.parts) {     // pines
+    if (!vis(x, y, r) || r < 50) continue;
+    const n = Math.floor(r / 9);
+    for (let k = 0; k < n; k++) {
+      const a = hash(x + k, y) * 6.28, rr = Math.sqrt(hash(y, x + k)) * (r - 26);
+      const tx = x + Math.cos(a) * rr - cx, ty = y + Math.sin(a) * rr - cy;
+      ctx.fillStyle = '#2f6b35'; ctx.beginPath(); ctx.arc(tx, ty, 8, 0, 7); ctx.fill();
+      ctx.fillStyle = '#3f8a44'; ctx.beginPath(); ctx.arc(tx - 2, ty - 2, 4, 0, 7); ctx.fill();
+    }
+  }
+  for (const isl of ISLES) if (isl.name) {
+    const [x, y] = isl.parts[0];
+    if (vis(x, y, 200)) { ctx.font = 'italic bold 18px "Segoe UI", sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillText(isl.name, x - cx + 1, y - cy - 150 + 2); ctx.fillStyle = '#fff'; ctx.fillText(isl.name, x - cx, y - cy - 150); ctx.textAlign = 'left'; }
+  }
+  // channel marks: red and green buoys; the red mooring buoy at Ekholmen
+  const buoy = (x, y, col) => { const b = Math.sin(time * 2 + x) * 1.5; ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.beginPath(); ctx.arc(x - cx + 2, y - cy + 3 + b, 7, 0, 7); ctx.fill(); ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x - cx, y - cy + b, 7, 0, 7); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.beginPath(); ctx.arc(x - cx - 2, y - cy - 2 + b, 2.5, 0, 7); ctx.fill(); };
+  GATES.forEach(([x, y], i) => { ctx.globalAlpha = i < s.gate ? 0.45 : 1; buoy(x, y - 85, '#d6342c'); buoy(x, y + 85, '#2e9e4f'); ctx.globalAlpha = 1; });
+  buoy(GOAL.x, GOAL.y, '#d6342c');
+  drawBoatTop(s.x - cx, s.y - cy, s);
+  for (const f of s.fx) { ctx.globalAlpha = Math.min(1, f.life * 2); ctx.fillStyle = f.col; ctx.fillRect(f.x - cx - 2, f.y - cy - 2, 4, 4); ctx.globalAlpha = 1; }
+  if (s.phase === 'anchor') {          // dusk
+    const a = Math.min(1, s.at / 3);
+    const d = ctx.createLinearGradient(0, 0, 0, VH);
+    d.addColorStop(0, `rgba(255,140,90,${0.35 * a})`); d.addColorStop(1, `rgba(80,45,130,${0.5 * a})`);
+    ctx.fillStyle = d; ctx.fillRect(0, 0, VW, VH);
+    if (s.starP) {
+      const p = s.starP, t = p.t;
+      let x, y;
+      if (t < 1.4) { x = p.x0; y = p.y0 + t * 10; }
+      else { const u = Math.min(1, (t - 1.4) / 1.8), e = u * u * (3 - 2 * u); x = lerp(p.x0, s.x, e); y = lerp(p.y0 + 14, s.y, e) - Math.sin(e * Math.PI) * 70; }
+      drawStar(x - cx, y - cy, 6 * Math.min(1, t / 0.6));
+    }
+  }
+  drawSailHUD();
+}
+function drawBoatTop(x, y, s) {
+  const hull = k => { ctx.beginPath(); ctx.moveTo(26 * k, 0); ctx.quadraticCurveTo(10 * k, -12 * k, -18 * k, -9 * k); ctx.lineTo(-20 * k, 0); ctx.lineTo(-18 * k, 9 * k); ctx.quadraticCurveTo(10 * k, 12 * k, 26 * k, 0); ctx.closePath(); };
+  ctx.save(); ctx.translate(x, y); ctx.rotate(s.h);
+  if (s.v > 30) { ctx.strokeStyle = `rgba(255,255,255,${Math.min(0.7, s.v / 200)})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(14, 0, 16, -0.9, 0.9); ctx.stroke(); }
+  hull(1.12); ctx.fillStyle = '#c0392b'; ctx.fill();         // the red bottom shows at the waterline
+  hull(1); ctx.fillStyle = '#fbfbf8'; ctx.fill();
+  ctx.fillStyle = '#c9a57c'; ctx.fillRect(-17, -5, 12, 10);  // cockpit
+  ctx.fillStyle = '#e6e6e2'; ctx.fillRect(-4, -6, 14, 12);   // cabin roof
+  ctx.fillStyle = '#2a1d15'; ctx.beginPath(); ctx.arc(-14, 0, 3.6, 0, 7); ctx.fill();     // Botond at the helm
+  ctx.fillStyle = '#e3a25c'; ctx.beginPath(); ctx.arc(-8, 3.5, 3.6, 0, 7); ctx.fill();    // Nika at the sheet
+  // boom and sail swing out to the side away from the wind
+  const side = Math.sin(SEA.windTo - s.h) >= 0 ? 1 : -1;
+  const sh = s.sheet * (1 - s.lower), ang = Math.PI - side * sh, L = 28 * (1 - s.lower * 0.6);
+  const bx = 6 + Math.cos(ang) * 26, by = Math.sin(ang) * 26;
+  const mx = (6 + bx) / 2, my = by / 2, nx = -Math.sin(ang) * side, ny = Math.cos(ang) * side;
+  ctx.fillStyle = 'rgba(255,255,255,0.95)'; ctx.strokeStyle = '#8f99a6'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(6, 0); ctx.quadraticCurveTo(mx + nx * 7 * (L / 28), my + ny * 7 * (L / 28), bx, by); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = '#555'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(6, 0); ctx.lineTo(bx, by); ctx.stroke();
+  ctx.fillStyle = '#444'; ctx.beginPath(); ctx.arc(6, 0, 2.5, 0, 7); ctx.fill();
+  ctx.restore();
+}
+function drawSailHUD() {
+  const s = sail;
+  // wind
+  const wx = VW - 50, wy = 50;
+  ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.arc(wx, wy, 28, 0, 7); ctx.fill();
+  ctx.save(); ctx.translate(wx, wy); ctx.rotate(SEA.windTo);
+  ctx.fillStyle = '#fff'; ctx.fillRect(-16, -2, 22, 4); ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(4, -8); ctx.lineTo(4, 8); ctx.fill();
+  ctx.restore();
+  smallText('WIND', wx, wy + 44, 11, '#fff', 'center');
+  smallText((s.v / 150 * 7).toFixed(1) + ' knots', wx, wy + 60, 11, '#fff', 'center');
+  if (s.phase !== 'sail') return;
+  // arrow to the next mark when it is off screen
+  const m = nextMark(s), dx = m.x - s.cam.x - VW / 2, dy = m.y - s.cam.y - VH / 2;
+  if (Math.abs(dx) > VW / 2 - 30 || Math.abs(dy) > VH / 2 - 30) {
+    const k = Math.min((VW / 2 - 44) / Math.abs(dx || 1), (VH / 2 - 44) / Math.abs(dy || 1));
+    ctx.save(); ctx.translate(VW / 2 + dx * k, VH / 2 + dy * k); ctx.rotate(Math.atan2(dy, dx));
+    const pl = 1 + Math.sin(time * 6) * 0.12; ctx.scale(pl, pl);
+    ctx.fillStyle = '#ffe14a'; ctx.strokeStyle = '#5a3a00'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(-8, -12); ctx.lineTo(-3, 0); ctx.lineTo(-8, 12); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.restore();
+  }
+  // player 1: rudder
+  ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(8, VH - 46, 214, 36);
+  smallText(`${NAMES[0]}:  A / D  steer`, 18, VH - 23, 15);
+  // player 2: trim meter, keep the marker in the green
+  const mw = 220, mx = VW - mw - 24, my = VH - 30;
+  ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(mx - 12, VH - 74, mw + 24, 64);
+  smallText(`${NAMES[1]}:  ← / →  trim the sail`, mx, VH - 54, 14);
+  ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.fillRect(mx, my, mw, 10);
+  const zx = mx + (s.ideal - 0.16) / 1.5 * mw, zw = 0.32 / 1.5 * mw;
+  ctx.fillStyle = '#5fd35a'; ctx.fillRect(Math.max(mx, zx), my, Math.min(zw, mx + mw - zx), 10);
+  const kx = mx + s.sheet / 1.5 * mw, good = Math.abs(s.sheet - s.ideal) < 0.16;
+  ctx.fillStyle = good ? '#ffffff' : '#ffb3a8';
+  ctx.beginPath(); ctx.moveTo(kx, my - 1); ctx.lineTo(kx - 7, my - 11); ctx.lineTo(kx + 7, my - 11); ctx.fill();
+  ctx.fillRect(kx - 1.5, my, 3, 10);
+  smallText('IN', mx - 2, my + 22, 9, 'rgba(255,255,255,0.7)');
+  smallText('OUT', mx + mw - 18, my + 22, 9, 'rgba(255,255,255,0.7)');
+}
+
 // ------------------------------------------------------------------ editor
-const ED_TILES = ['#', 'B', '?', 'S', '-', 'o', 'e', 'C', '1', '2', '.'];
-const ED_NAMES = { '#': 'ground', 'B': 'brick', '?': 'star block', 'S': 'stone', '-': 'cloud', 'o': 'coin', 'e': 'enemy', 'C': 'crate', '1': 'P1 start', '2': 'P2 start', '.': 'erase' };
+const ED_TILES = ['#', 'B', '?', 'S', '-', 'o', 'e', 'C', '1', '2', '.', 'W', '='];
+const ED_NAMES = { '#': 'ground', 'B': 'brick', '?': 'star block', 'S': 'stone', '-': 'cloud', 'o': 'coin', 'e': 'enemy', 'C': 'crate', '1': 'P1 start', '2': 'P2 start', '.': 'erase', 'W': 'water', '=': 'dock' };
 function enterEditor() {
   editor.from = state; state = 'editor'; cv.classList.add('editing');
   palFrom = palTo = 'N'; palT = 1; revealT = -1;
@@ -607,7 +1146,7 @@ function updateEditor(dt) {
   if (keys.has('ArrowLeft') || keys.has('KeyA')) cam.x -= sp * dt;
   if (keys.has('ArrowRight') || keys.has('KeyD')) cam.x += sp * dt;
   cam.x = clamp(cam.x, 0, Math.max(0, GW * T - VW)); cam.y = baseCamY();
-  ED_TILES.forEach((c, i) => { const code = i < 9 ? 'Digit' + (i + 1) : i === 9 ? 'Digit0' : 'Minus'; if (pressedKeys.has(code)) editor.tile = c; });
+  ED_TILES.forEach((c, i) => { const code = i < 9 ? 'Digit' + (i + 1) : ['Digit0', 'Minus', 'Equal', 'Backslash'][i - 9]; if (pressedKeys.has(code)) editor.tile = c; });
   if (pressedKeys.has('BracketRight')) { grid.forEach(r => { for (let i = 0; i < 10; i++) r.push('.'); }); GW += 10; editor.dirty = true; }
   if (pressedKeys.has('KeyS') && (keys.has('ControlLeft') || keys.has('ControlRight'))) downloadLevel();
   // toolbar click
@@ -629,7 +1168,8 @@ function updateEditor(dt) {
 function downloadLevel() {
   const rows = grid.map(r => r.join(''));
   const head = `// LEVEL MAP – made with the built-in editor. Legend:\n//  . sky  # ground  B brick  ? star block  S stone  - cloud  o coin  e enemy  C crate  1/2 starts\n`;
-  const blob = new Blob([head + 'window.LEVEL = `\n' + rows.join('\n') + '\n`;\n'], { type: 'text/javascript' });
+  const propsJs = '\n// story decorations and captions ("x" = tile column)\nwindow.PROPS = [\n' + PROPS_SRC.map(p => '  ' + JSON.stringify(p) + ',\n').join('') + '];\n';
+  const blob = new Blob([head + 'window.LEVEL = `\n' + rows.join('\n') + '\n`;\n' + propsJs], { type: 'text/javascript' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'level.js'; a.click();
   editor.dirty = false; opMsg = 'Downloaded level.js – replace the old one in the game folder';
 }
@@ -651,6 +1191,7 @@ function drawSky() {
     const x = base * span - wx + hash(base, 1) * 120, y = 30 + hash(base, 2) * 110;
     drawCloud(x, y, 0.8 + hash(base, 3) * 0.6);
   }
+  drawBackdrop(groundY);   // Stockholm skyline / Rönninge woods
   // near hills with bushes
   ctx.fillStyle = P.hillNear;
   ctx.beginPath(); ctx.moveTo(0, VH);
@@ -707,6 +1248,22 @@ function drawTile(c, x, y, tx, ty) {
       ctx.fillStyle = P.stoneDark; ctx.fillRect(x, y, T, T);
       ctx.fillStyle = P.stone; ctx.fillRect(x, y, T - 3, T - 3);
       ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(x, y, T - 3, 3); ctx.fillRect(x, y, 3, T - 3);
+      break;
+    }
+    case 'W': {
+      const top = tile(tx, ty - 1) !== 'W' && tile(tx, ty - 1) !== '=';
+      ctx.globalAlpha = 0.86;
+      ctx.fillStyle = P.water; ctx.fillRect(x, y + (top ? 6 : 0), T, T - (top ? 6 : 0));
+      ctx.fillStyle = P.waterDark; if (!top) ctx.fillRect(x, y + 20, T, 12);
+      ctx.globalAlpha = 1;
+      if (top) { ctx.fillStyle = P.waterLight; for (let i = 0; i < T; i += 4) ctx.fillRect(x + i, y + 6 + Math.sin(time * 3 + (tx * T + i) * 0.12) * 1.5, 4, 2); }
+      break;
+    }
+    case '=': {   // wooden dock over the water
+      ctx.globalAlpha = 0.86; ctx.fillStyle = P.water; ctx.fillRect(x, y + 6, T, T - 6); ctx.globalAlpha = 1;
+      ctx.fillStyle = P.woodDark; ctx.fillRect(x + 4, y + 8, 5, T - 8); ctx.fillRect(x + 23, y + 8, 5, T - 8);
+      ctx.fillStyle = P.wood; ctx.fillRect(x, y, T, 8);
+      ctx.fillStyle = P.woodDark; ctx.fillRect(x, y + 8, T, 2); ctx.fillRect(x + 15, y, 1, 8);
       break;
     }
     case '-': {
@@ -809,7 +1366,7 @@ function drawPlayer(p) {
     if (variant) {
       ctx.globalAlpha = 1 - t; ctx.drawImage(S.base, f * fw, 0, fw, fh, -w / 2, -h, w, h);
       ctx.globalAlpha = t; ctx.drawImage(variant, f * fw, 0, fw, fh, -w / 2, -h, w, h); ctx.globalAlpha = 1;
-    } else if (revealT >= 0) {
+    } else if (revealT >= 0 && C.tintPlayers !== false) {
       tintCan.width = fw; tintCan.height = fh;
       tctx.clearRect(0, 0, fw, fh); tctx.globalCompositeOperation = 'source-over';
       tctx.drawImage(S.base, f * fw, 0, fw, fh, 0, 0, fw, fh);
@@ -897,7 +1454,7 @@ function drawHUD() {
   }
   if (crate && crate.state === 'closed') {
     const near = players.some(p => Math.abs(p.x - crate.x) < 330);
-    if (near) {
+    if (near && !capCur) {
       const n = crate.hits.filter(Boolean).length;
       const msg = n === 0 ? 'Jump into the crate – BOTH of you!' : 'One more! ' + NAMES[crate.hits[0] ? 1 : 0] + ', jump into the crate!';
       bigText(msg, VW / 2, 60, 22, '#fff', P.textShadow);
@@ -995,37 +1552,43 @@ function drawEditorUI() {
   ED_TILES.forEach((c, i) => {
     const x = 8 + i * 40, y = 4;
     ctx.save(); ctx.beginPath(); ctx.rect(x, y, 32, 32); ctx.clip();
-    if ('#B?S-'.includes(c)) drawTile(c, x, y, i, 99);
+    if ('#B?S-W='.includes(c)) drawTile(c, x, y, i, 99);
     else if (c === '.') { ctx.fillStyle = P.skyTop; ctx.fillRect(x, y, 32, 32); ctx.strokeStyle = '#f44'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x + 6, y + 6); ctx.lineTo(x + 26, y + 26); ctx.stroke(); }
     else { ctx.save(); ctx.translate(x, y); ctx.scale(c === 'C' ? 0.33 : 1, c === 'C' ? 0.5 : 1); drawEditorMarker(c, 0, 0); ctx.restore(); }
     ctx.restore();
     if (editor.tile === c) { ctx.strokeStyle = '#ffeb3b'; ctx.lineWidth = 3; ctx.strokeRect(x - 1.5, y - 1.5, 35, 35); }
-    ctx.fillStyle = '#fff'; ctx.font = '9px sans-serif'; ctx.fillText(i < 9 ? i + 1 : i === 9 ? '0' : '-', x + 1, y + 10);
+    ctx.fillStyle = '#fff'; ctx.font = '9px sans-serif'; ctx.fillText(i < 9 ? i + 1 : ['0', '-', '=', '\\'][i - 9], x + 1, y + 10);
   });
-  smallText('EDITOR  ' + ED_NAMES[editor.tile], 455, 18, 13, '#ffeb3b');
-  smallText('L-click paint · R-click erase · A/D scroll · ] wider · Ctrl+S save · F2 play', 455, 34, 10, '#fff');
+  smallText('EDITOR  ' + ED_NAMES[editor.tile], 534, 15, 12, '#ffeb3b');
+  smallText('L-click paint · R-click erase · A/D scroll', 534, 27, 9, '#fff');
+  smallText('] wider · Ctrl+S save · F2 play', 534, 38, 9, '#fff');
   if (editor.dirty) smallText('unsaved changes', VW - 8, VH - 10, 12, '#ff9d9d', 'right');
   if (opMsg && !editor.dirty) smallText(opMsg, VW - 8, VH - 10, 12, '#7dff8a', 'right');
 }
 
 function draw() {
+  if (state === 'sail' && sail) { drawSail(); drawCaption(); drawFade(); return; }
   const s = shake * 14;
   ctx.save(); if (s) ctx.translate(rnd(-s, s), rnd(-s, s));
   drawSky();
   drawBalloons();          // behind the ground, so they rise up from behind the hills
+  drawProps();             // story scenery: flags, signs, buildings, the boat, the house
   drawTiles();
   if (state !== 'editor') {
     for (const k of coins) if (!k.got) drawCoin(Math.round(k.x - cam.x), Math.round(k.y - cam.y + Math.sin(time * 3 + k.x) * 2), time + k.x * 0.01);
     drawCrate();
     for (const e of enemies) drawEnemy(e);
     for (const p of players) drawPlayer(p);
+    if (lilStar && !lilStar.hidden) drawStar(lilStar.x - cam.x, lilStar.y - cam.y, 7);
     drawParticles();
   }
   ctx.restore();
   drawHUD();
+  if (state === 'play') drawCaption();
   if (state === 'title') drawTitle();
   if (state === 'operator') { drawTitle(); drawOperator(); }
   if (state === 'editor') drawEditorUI();
+  drawFade();
 }
 
 // ------------------------------------------------------------------- loop
@@ -1047,6 +1610,8 @@ requestAnimationFrame(frame);
 window.__G = {
   get state() { return state; }, get players() { return players; }, get crate() { return crate; }, get cam() { return cam; },
   get revealT() { return revealT; }, setReveal, start: startGame, step: n => { for (let i = 0; i < n; i++) update(STEP); draw(); },
-  crateHit: i => crateHit(players[i]), keys, tile, solid, get score() { return score; }, get palT() { return palT; },
+  crateHit: i => crateHit(players[i]), keys, tile, solid,
+  get sail() { return sail; }, get sailed() { return sailed; }, get lilStar() { return lilStar; }, get fade() { return fade; },
+  get caption() { return capCur; }, GATES, GOAL, SEA, ISLES, polar, angDiff, board: () => board, arrive: () => arrive, groundTop, get score() { return score; }, get palT() { return palT; },
 };
 })();

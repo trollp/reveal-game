@@ -25,6 +25,8 @@ window.CONFIG = {
     { name: "Botond", sprite: "assets/player1.png" },
     { name: "Nika", sprite: "assets/player2.png" },
   ],
+  // false = the characters keep their own colours after the reveal
+  tintPlayers: false,
 
   // How the crate opens:
   //   0  = each player must bump it once, in any order, any time (easiest)
@@ -51,6 +53,7 @@ window.CONFIG = {
       enemy: "#8b5cd6", enemyDark: "#5a35a0", enemyBelly: "#e7d8ff",
       crate: "#c48a4a", crateDark: "#6e4520", crateBand: "#f0d070",
       text: "#ffffff", textShadow: "#1b2a5a", tint: "#ffffff",
+      water: "#3f8fd6", waterDark: "#2c6fae", waterLight: "#bfe3ff", wood: "#a8733f", woodDark: "#6e4522",
       confetti: ["#ff5e5e", "#ffd43a", "#5fd35a", "#5c8dff", "#c07aff"],
     },
     A: { // pastel pink / rose
@@ -64,6 +67,7 @@ window.CONFIG = {
       enemy: "#f48fb1", enemyDark: "#c2577e", enemyBelly: "#fff0f5",
       crate: "#f2a0bb", crateDark: "#a8466a", crateBand: "#ffffff",
       text: "#ffffff", textShadow: "#b23a68", tint: "#ff8fb5",
+      water: "#e79bb6", waterDark: "#c9739a", waterLight: "#ffe0ec", wood: "#d79a86", woodDark: "#a0605a",
       confetti: ["#ff8fb5", "#ffc1d3", "#ffffff", "#f06292", "#ffd6e5"],
     },
     B: { // pastel blue
@@ -77,6 +81,7 @@ window.CONFIG = {
       enemy: "#8fc1ee", enemyDark: "#4f84bb", enemyBelly: "#f0f8ff",
       crate: "#9cc6ee", crateDark: "#40699a", crateBand: "#ffffff",
       text: "#ffffff", textShadow: "#2f5f94", tint: "#8cc4ff",
+      water: "#7fb3e6", waterDark: "#5a8fc8", waterLight: "#e3f2ff", wood: "#9fb6cc", woodDark: "#5f7a96",
       confetti: ["#8cc4ff", "#c3e0fa", "#ffffff", "#4f9be0", "#dcefff"],
     },
   },
