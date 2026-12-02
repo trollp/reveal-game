@@ -84,15 +84,15 @@ ok(G.state === 'sail' && G.sail, 'sailing mini-game started');
 const wps = [];
 for (const [gx, gy] of G.GATES) wps.push([gx - 150, gy], [gx + 80, gy]);
 wps.push([G.GOAL.x, G.GOAL.y]);
-let wi = 0, st = 0, bumps = 0, lastV = 0;
+let wi = 0, st = 0, bumps = 0, lastBump = 0;
 while (G.state === 'sail' && G.sail.phase === 'sail' && st < 200) {
   const s = G.sail, [wx, wy] = wps[Math.min(wi, wps.length - 1)];
   if (Math.hypot(wx - s.x, wy - s.y) < 70 && wi < wps.length - 1) wi++;
   const err = G.angDiff(Math.atan2(wy - s.y, wx - s.x), s.h);
   E.hold('KeyA', err < -0.05); E.hold('KeyD', err > 0.05);
   E.hold('ArrowLeft', s.sheet > s.ideal + 0.04); E.hold('ArrowRight', s.sheet < s.ideal - 0.04);
-  if (s.v < lastV * 0.5) bumps++;
-  lastV = s.v;
+  if (s.bumpT > lastBump + 0.1) bumps++;
+  lastBump = s.bumpT;
   G.step(1); st += 1 / 120;
 }
 for (const c of ['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight']) E.hold(c, false);

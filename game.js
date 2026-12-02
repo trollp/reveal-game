@@ -887,10 +887,17 @@ function drawBoatSide(x, wl) {       // "Courage": white hull, red bottom
 }
 
 // ================================================================ SAILING
-// Top-down mini-game: player 1 steers (rudder), player 2 trims the sail.
-// The wind blows from the west. The sail drives the boat best when it is
-// set to the angle the current heading needs: the green zone on the meter.
-const SEA = { w: 2600, h: 1300, windTo: 0.15 };
+// Top-down mini-game with real sailing physics. Player 1 steers, player 2
+// trims the sheet. The wind (from the north-west, ~8 knots) shifts slowly
+// and gusts sweep across the water as darker "cat's paws".
+//  - The sheet only sets how far the boom MAY swing out; the wind pushes the
+//    sail out to that limit on the side away from the wind.
+//  - What drives the boat is the apparent wind (true wind minus the boat's
+//    own motion) meeting the sail at an angle of attack: too small and the
+//    sail flaps, about 20 degrees is best, too large and the sail stalls.
+//  - Lift and drag on the sail push the boat forward and sideways; the keel
+//    resists sideways drift and the boat heels.
+const SEA = { w: 2600, h: 1300, windTo: 0.75, tws: 160 };
 const ISLES = [
   { parts: [[650, 520, 110], [690, 700, 120], [640, 880, 110], [700, 1060, 120], [650, 1230, 110]] },
   { parts: [[1250, 80, 120], [1220, 260, 120], [1280, 440, 120], [1240, 620, 110], [1270, 780, 100]] },
@@ -904,20 +911,26 @@ const GATES = [[650, 240], [1250, 1070], [1850, 600]];
 const GOAL = { x: 2150, y: 620 };
 let sail = null;
 const angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
-function polar(off) {   // how fast the boat can go at this angle to the wind (0 = straight into it)
-  const pts = [[0, 0.2], [0.55, 0.25], [0.9, 0.8], [1.57, 1], [2.4, 0.95], [3.15, 0.8]];
-  for (let i = 1; i < pts.length; i++) if (off <= pts[i][0]) {
-    const [a, va] = pts[i - 1], [b, vb] = pts[i];
-    return va + (vb - va) * (off - a) / (b - a);
-  }
-  return 0.8;
+function windAt(x, y, t) {             // true wind: slow shifts plus gusts drifting downwind
+  const dir = SEA.windTo + 0.2 * Math.sin(t * 0.07) + 0.08 * Math.sin(t * 0.23 + 1.3);
+  const c = Math.cos(dir), sn = Math.sin(dir);
+  const along = x * c + y * sn, across = -x * sn + y * c;
+  const gust = clamp((Math.sin(along / 210 - t * 0.9) * Math.sin(across / 300 + t * 0.21) - 0.25) / 0.75, 0, 1);
+  return { dir, speed: SEA.tws * (1 + 0.4 * gust), gust };
+}
+function sailCoef(a) {                 // angle of attack -> [lift, drag] coefficients
+  a = Math.min(a, Math.PI / 2);
+  const cl = a < 0.06 ? a / 0.06 * 0.1 : a < 0.35 ? 0.1 + (a - 0.06) / 0.29 * 1.2 : 1.3 - (a - 0.35) / (Math.PI / 2 - 0.35) * 0.8;
+  return [cl, 0.06 + 1.15 * Math.sin(a) ** 2];
 }
 function nextMark(s) { return s.gate < GATES.length ? { x: GATES[s.gate][0], y: GATES[s.gate][1] } : GOAL; }
 function startSail() {
   state = 'sail';
-  sail = { x: 210, y: 650, h: -0.35, v: 40, sheet: 0.5, ideal: 0.5, eff: 1, t: 0, gate: 0, phase: 'sail', at: 0,
-    cam: { x: 0, y: 0 }, bumpT: 0, wakeT: 0, wake: [], fx: [], starP: null, lower: 0 };
+  sail = { x: 210, y: 650, h: -0.35, v: 30, drift: 0, heel: 0, sheet: 0.6, boom: -0.6, ideal: 0.6, awa: 2, aws: 160, aoa: 0.3,
+    luff: false, stall: false, irons: false, t: 0, gate: 0, phase: 'sail', at: 0, flapT: 0,
+    cam: { x: 0, y: 0 }, bumpT: 0, wakeT: 0, wake: [], fx: [], streaks: [], starP: null, lower: 0, wind: windAt(210, 650, 0) };
   sailCamera(true);
+  for (let i = 0; i < 70; i++) sail.streaks.push({ x: sail.cam.x + rnd(0, VW), y: sail.cam.y + rnd(0, VH), life: rnd(0, 2) });
   showCard('Sail to Ekholmen!', `${NAMES[0]} steers  ·  ${NAMES[1]} trims the sail`);
 }
 function sailCamera(snap) {
@@ -930,46 +943,70 @@ function updateSail(dt) {
   const s = sail;
   s.t += dt; s.bumpT -= dt;
   tickCaption(dt);
-  const windFrom = SEA.windTo + Math.PI;
+  const w = windAt(s.x, s.y, s.t); s.wind = w;
+  const ch = Math.cos(s.h), sh = Math.sin(s.h);
+  // apparent wind = true wind - boat velocity
+  const twx = Math.cos(w.dir) * w.speed, twy = Math.sin(w.dir) * w.speed;
+  const awx = twx - (ch * s.v - sh * s.drift), awy = twy - (sh * s.v + ch * s.drift);
+  const aws = Math.hypot(awx, awy) || 1;
+  const awa = angDiff(Math.atan2(-awy, -awx), s.h);      // where it comes from, relative to the bow (+ = starboard)
+  const lee = awa >= 0 ? -1 : 1;                          // the sail goes to the other side
+  s.awa = awa; s.aws = aws;
+  s.ideal = clamp(Math.abs(awa) - 0.35, 0, 1.45);         // sheet setting for ~20 degrees angle of attack
+  const assist = s.t > 75;                                // after a while the sea gently helps
   if (s.phase === 'sail') {
     const steer = (inp[0].right ? 1 : 0) - (inp[0].left ? 1 : 0);
     const trim = (inp[1].right ? 1 : 0) - (inp[1].left ? 1 : 0);
-    const off = Math.abs(angDiff(s.h, windFrom));
-    s.ideal = clamp(0.12 + (off - 0.6) * 0.55, 0.12, 1.45);
-    const assist = s.t > 75;       // after a while the sea gently helps, so nobody gets stuck
-    let turn = steer * 1.6 * (0.45 + 0.55 * Math.min(1, s.v / 100));
+    let turn = steer * 1.5 * (0.3 + 0.7 * Math.min(1, Math.abs(s.v) / 90));
     if (assist) { const m = nextMark(s); turn += clamp(angDiff(Math.atan2(m.y - s.y, m.x - s.x), s.h), -1, 1) * 0.9; }
     s.h += turn * dt;
-    s.sheet = clamp(s.sheet + trim * 1.1 * dt, 0, 1.5);
+    s.sheet = clamp(s.sheet + trim * 0.9 * dt, 0, 1.45);
     if (assist && !trim) s.sheet += (s.ideal - s.sheet) * Math.min(1, dt * 1.5);
-    s.eff = 1 - 0.65 * Math.min(1, Math.abs(s.sheet - s.ideal) / 0.55);
-    const want = Math.max(assist ? 85 : 35, 150 * polar(off) * s.eff);
-    s.v += (want - s.v) * Math.min(1, dt * 0.9);
   } else {
-    // anchored at Ekholmen: drift to a stop, head to wind, lower the sail, dusk falls
+    // anchored at Ekholmen: head to wind, let the sail go, dusk falls
     s.at += dt;
-    s.v *= Math.pow(0.25, dt);
-    s.h += clamp(angDiff(windFrom, s.h), -1, 1) * 0.35 * dt;
+    s.h += clamp(angDiff(w.dir + Math.PI, s.h), -1, 1) * 0.35 * dt;
     s.lower = Math.min(1, s.at / 2.5);
-    if (s.at > 2.8 && !s.starP) s.starP = { x0: s.cam.x + VW * 0.72, y0: s.cam.y + 40, t: 0, landed: false };
-    if (s.starP) {
-      const p = s.starP; p.t += dt;
-      if (p.t > 3.2 && !p.landed) {
-        p.landed = true;
-        tone(1568, 0.6, 'triangle', 0.05); tone(2093, 0.8, 'triangle', 0.04, null, 0.12); tone(2637, 1.0, 'triangle', 0.03, null, 0.24);
-        for (let i = 0; i < 14; i++) s.fx.push({ x: s.x, y: s.y, vx: rnd(-60, 60), vy: rnd(-60, 60), life: 0.8, col: '#fff6c8' });
-      }
-    }
-    if (s.at > 8.6 && !fade) startFade(arriveRonninge, '…and some time later,', 'you found a home of your own.', 2.4);
+    s.sheet = 1.45;
   }
+  // the wind pushes the boom out to the sheet's limit; it swings across when the wind changes side
+  const target = lee * Math.min(s.sheet, Math.abs(awa));
+  const crossing = Math.sign(s.boom) !== Math.sign(target) && Math.abs(target) > 0.05;
+  const before = s.boom;
+  s.boom += clamp(target - s.boom, -(crossing ? 5 : 2.5) * dt, (crossing ? 5 : 2.5) * dt);
+  if (Math.sign(before) !== Math.sign(s.boom) && Math.abs(awa) > 2.2 && s.phase === 'sail') { tone(85, 0.18, 'square', 0.12, 60); s.heel *= -0.5; }   // gybe!
+  const onLee = Math.sign(s.boom) === lee;
+  s.aoa = onLee ? Math.max(0, Math.abs(awa) - Math.abs(s.boom)) : 0;
+  const [cl, cd] = sailCoef(s.aoa);
+  const q = (aws / SEA.tws) ** 2 * (1 - s.lower);
+  // forces: drag along the apparent wind; lift across it, on the sail's downwind face
+  const ax = awx / aws, ay = awy / aws;
+  const ba = s.h + Math.PI - s.boom, bxw = Math.cos(ba), byw = Math.sin(ba);   // boom direction in the world
+  let nxw = -byw, nyw = bxw;
+  if (nxw * ax + nyw * ay < 0) { nxw = -nxw; nyw = -nyw; }                    // sail normal facing downwind
+  let px = -ay, py = ax;
+  if (px * nxw + py * nyw < 0) { px = -px; py = -py; }
+  const fx = q * (cl * px + cd * ax), fy = q * (cl * py + cd * ay);
+  const fwd = fx * ch + fy * sh, side = -fx * sh + fy * ch;
+  s.v += (125 * fwd - 0.25 * s.v - 0.0095 * s.v * Math.abs(s.v)) * dt;
+  if (assist && s.phase === 'sail') s.v = Math.max(s.v, 70);
+  if (s.phase !== 'sail') s.v *= Math.pow(0.3, dt);
+  s.v = Math.max(s.v, -12);
+  s.drift += (30 * side - 5 * s.drift) * dt;               // the keel resists sideways drift
+  s.heel = lerp(s.heel, clamp(side * 0.4, -1, 1), Math.min(1, dt * 3));
+  s.luff = s.aoa < 0.1 && s.phase === 'sail';
+  s.stall = s.aoa > 0.65 && Math.abs(awa) < 2.3;
+  s.irons = Math.abs(awa) < 0.6 && s.phase === 'sail';
+  s.flapT -= dt;
+  if (s.luff && s.flapT <= 0 && q > 0.3) { noise(0.07, 0.025 * q, 0, false, 2200); s.flapT = 0.11; }
   // move + collide with islands (centre and bow) and the edge of the map
-  s.x += Math.cos(s.h) * s.v * dt; s.y += Math.sin(s.h) * s.v * dt;
+  s.x += (ch * s.v - sh * s.drift) * dt; s.y += (sh * s.v + ch * s.drift) * dt;
   for (const isl of ISLES) for (const [cx, cy, r] of isl.parts) {
-    for (const [ox, m] of [[0, r + 16], [16, r + 5]]) {
-      const px = s.x + Math.cos(s.h) * ox, py = s.y + Math.sin(s.h) * ox;
-      const dx = px - cx, dy = py - cy, d = Math.hypot(dx, dy);
+    for (const [ox, m] of [[0, r + 22], [26, r + 6]]) {
+      const qx = s.x + Math.cos(s.h) * ox, qy = s.y + Math.sin(s.h) * ox;
+      const dx = qx - cx, dy = qy - cy, d = Math.hypot(dx, dy);
       if (d < m && d > 0) {
-        s.x += dx / d * (m - d); s.y += dy / d * (m - d); s.v *= 0.35;
+        s.x += dx / d * (m - d); s.y += dy / d * (m - d); s.v *= 0.35; s.drift *= 0.3;
         if (s.bumpT <= 0) { SFX.bump(); s.bumpT = 0.6; }
       }
     }
@@ -985,12 +1022,29 @@ function updateSail(dt) {
       }
     }
     if (Math.hypot(s.x - GOAL.x, s.y - GOAL.y) < 85) { s.phase = 'anchor'; s.at = 0; showCard('Ekholmen', 'your favourite island'); SFX.lamp(); }
+  } else {
+    if (s.at > 2.8 && !s.starP) s.starP = { x0: s.cam.x + VW * 0.72, y0: s.cam.y + 40, t: 0, landed: false };
+    if (s.starP) {
+      const p = s.starP; p.t += dt;
+      if (p.t > 3.2 && !p.landed) {
+        p.landed = true;
+        tone(1568, 0.6, 'triangle', 0.05); tone(2093, 0.8, 'triangle', 0.04, null, 0.12); tone(2637, 1.0, 'triangle', 0.03, null, 0.24);
+        for (let i = 0; i < 14; i++) s.fx.push({ x: s.x, y: s.y, vx: rnd(-60, 60), vy: rnd(-60, 60), life: 0.8, col: '#fff6c8' });
+      }
+    }
+    if (s.at > 8.6 && !fade) startFade(arriveRonninge, '…and some time later,', 'you found a home of your own.', 2.4);
   }
-  // wake + effects
+  // wake, wind streaks, effects
   s.wakeT -= dt;
-  if (s.wakeT <= 0 && s.v > 20) { s.wakeT = 0.08; s.wake.push({ x: s.x - Math.cos(s.h) * 20, y: s.y - Math.sin(s.h) * 20, life: 1.6 }); }
-  for (const w of s.wake) w.life -= dt;
-  s.wake = s.wake.filter(w => w.life > 0);
+  if (s.wakeT <= 0 && s.v > 20) { s.wakeT = 0.06; s.wake.push({ x: s.x - Math.cos(s.h) * 30, y: s.y - Math.sin(s.h) * 30, h: s.h, life: 1.4 }); }
+  for (const wk of s.wake) wk.life -= dt;
+  s.wake = s.wake.filter(wk => wk.life > 0);
+  for (const st of s.streaks) {
+    st.life -= dt; st.x += twx * dt * 0.9; st.y += twy * dt * 0.9;
+    if (st.life <= 0 || st.x < s.cam.x - 40 || st.x > s.cam.x + VW + 40 || st.y < s.cam.y - 40 || st.y > s.cam.y + VH + 40) {
+      st.x = s.cam.x + rnd(-20, VW + 20); st.y = s.cam.y + rnd(-20, VH + 20); st.life = rnd(1, 2.5);
+    }
+  }
   for (const f of s.fx) { f.x += f.vx * dt; f.y += f.vy * dt; f.life -= dt; }
   s.fx = s.fx.filter(f => f.life > 0);
   sailCamera(false);
@@ -1000,15 +1054,30 @@ function drawSail() {
   const s = sail, cx = s.cam.x, cy = s.cam.y;
   const g = ctx.createLinearGradient(0, 0, 0, VH); g.addColorStop(0, '#3a86c8'); g.addColorStop(1, '#2d70ae');
   ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VH);
-  ctx.fillStyle = 'rgba(255,255,255,0.16)';                        // glints on the water
+  // gusts: darker ruffled patches on the water
+  for (let gx = Math.floor(cx / 36) * 36; gx < cx + VW + 36; gx += 36)
+    for (let gy = Math.floor(cy / 36) * 36; gy < cy + VH + 36; gy += 36) {
+      const gu = windAt(gx, gy, s.t).gust; if (gu < 0.05) continue;
+      ctx.fillStyle = `rgba(16,48,110,${0.11 * gu})`; ctx.beginPath(); ctx.arc(gx - cx, gy - cy, 32, 0, 7); ctx.fill();
+    }
+  ctx.fillStyle = 'rgba(255,255,255,0.14)';                        // glints
   for (let gx = Math.floor(cx / 64) - 1; gx <= Math.floor((cx + VW) / 64) + 1; gx++)
     for (let gy = Math.floor(cy / 64) - 1; gy <= Math.floor((cy + VH) / 64) + 1; gy++) {
       const h = hash(gx, gy); if (h < 0.45) continue;
       ctx.fillRect(gx * 64 + h * 40 - cx + Math.sin(time * 1.3 + h * 6) * 5, gy * 64 + hash(gy, gx) * 40 - cy, 8 + h * 10, 2);
     }
-  for (const w of s.wake) {
-    ctx.strokeStyle = `rgba(255,255,255,${w.life * 0.35})`; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(w.x - cx, w.y - cy, 3 + (1.6 - w.life) * 9, 0, 7); ctx.stroke();
+  // wind streaks, moving with the wind
+  const wd = s.wind.dir, wcx = Math.cos(wd), wcy = Math.sin(wd);
+  ctx.strokeStyle = 'rgba(255,255,255,0.22)'; ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (const st of s.streaks) { const x = st.x - cx, y = st.y - cy, L = 10 + 8 * s.wind.gust; ctx.moveTo(x, y); ctx.lineTo(x - wcx * L, y - wcy * L); }
+  ctx.stroke();
+  for (const wk of s.wake) {           // the V-shaped wake spreads out behind the stern
+    const spread = 4 + (1.4 - wk.life) * 16, nx = -Math.sin(wk.h), ny = Math.cos(wk.h), tx = Math.cos(wk.h) * 3, ty = Math.sin(wk.h) * 3;
+    ctx.strokeStyle = `rgba(255,255,255,${wk.life * 0.35})`; ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (const sg of [-1, 1]) { const px = wk.x - cx + nx * spread * sg, py = wk.y - cy + ny * spread * sg; ctx.moveTo(px - tx, py - ty); ctx.lineTo(px + tx, py + ty); }
+    ctx.stroke();
   }
   // islands, in layers so overlapping circles merge into one shape
   const vis = (x, y, r) => x + r > cx - 40 && x - r < cx + VW + 40 && y + r > cy - 40 && y - r < cy + VH + 40;
@@ -1053,35 +1122,53 @@ function drawSail() {
 }
 function drawBoatTop(x, y, s) {
   const hull = k => { ctx.beginPath(); ctx.moveTo(26 * k, 0); ctx.quadraticCurveTo(10 * k, -12 * k, -18 * k, -9 * k); ctx.lineTo(-20 * k, 0); ctx.lineTo(-18 * k, 9 * k); ctx.quadraticCurveTo(10 * k, 12 * k, 26 * k, 0); ctx.closePath(); };
-  ctx.save(); ctx.translate(x, y); ctx.rotate(s.h);
+  ctx.save(); ctx.translate(x, y); ctx.rotate(s.h); ctx.scale(1.5, 1.5);
   if (s.v > 30) { ctx.strokeStyle = `rgba(255,255,255,${Math.min(0.7, s.v / 200)})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(14, 0, 16, -0.9, 0.9); ctx.stroke(); }
-  hull(1.12); ctx.fillStyle = '#c0392b'; ctx.fill();         // the red bottom shows at the waterline
-  hull(1); ctx.fillStyle = '#fbfbf8'; ctx.fill();
-  ctx.fillStyle = '#c9a57c'; ctx.fillRect(-17, -5, 12, 10);  // cockpit
-  ctx.fillStyle = '#e6e6e2'; ctx.fillRect(-4, -6, 14, 12);   // cabin roof
-  ctx.fillStyle = '#2a1d15'; ctx.beginPath(); ctx.arc(-14, 0, 3.6, 0, 7); ctx.fill();     // Botond at the helm
-  ctx.fillStyle = '#e3a25c'; ctx.beginPath(); ctx.arc(-8, 3.5, 3.6, 0, 7); ctx.fill();    // Nika at the sheet
-  // boom and sail swing out to the side away from the wind
-  const side = Math.sin(SEA.windTo - s.h) >= 0 ? 1 : -1;
-  const sh = s.sheet * (1 - s.lower), ang = Math.PI - side * sh, L = 28 * (1 - s.lower * 0.6);
-  const bx = 6 + Math.cos(ang) * 26, by = Math.sin(ang) * 26;
-  const mx = (6 + bx) / 2, my = by / 2, nx = -Math.sin(ang) * side, ny = Math.cos(ang) * side;
-  ctx.fillStyle = 'rgba(255,255,255,0.95)'; ctx.strokeStyle = '#8f99a6'; ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.moveTo(6, 0); ctx.quadraticCurveTo(mx + nx * 7 * (L / 28), my + ny * 7 * (L / 28), bx, by); ctx.closePath(); ctx.fill(); ctx.stroke();
+  // heeling: the hull leans to leeward, so its shadow and the red bottom show on the windward side
+  ctx.save(); ctx.translate(0, -s.heel * 4); hull(1.05); ctx.fillStyle = 'rgba(0,20,50,0.25)'; ctx.fill(); ctx.restore();
+  hull(1.12); ctx.fillStyle = '#c0392b'; ctx.fill();
+  ctx.save(); ctx.translate(0, s.heel * 2); hull(1); ctx.fillStyle = '#fbfbf8'; ctx.fill(); ctx.restore();
+  ctx.fillStyle = '#c9a57c'; ctx.fillRect(-17, -5 + s.heel * 2, 12, 10);   // cockpit
+  ctx.fillStyle = '#e6e6e2'; ctx.fillRect(-4, -6 + s.heel * 2, 14, 12);    // cabin roof
+  // crew sit on the windward side: Botond at the helm, Nika at the sheet
+  const ww = s.boom > 0 ? -1 : 1;
+  ctx.fillStyle = '#2a1d15'; ctx.beginPath(); ctx.arc(-14, ww * 3, 3.6, 0, 7); ctx.fill();
+  ctx.fillStyle = '#e3a25c'; ctx.beginPath(); ctx.arc(-8, ww * 4.5, 3.6, 0, 7); ctx.fill();
+  // boom and sail: drawn where the physics put them
+  const ang = Math.PI - s.boom, len = 27;
+  const bx = 6 + Math.cos(ang) * len, by = Math.sin(ang) * len;
+  const mx = (6 + bx) / 2, my = by / 2;
+  let nx = -Math.sin(ang), ny = Math.cos(ang);
+  if (ny * Math.sign(s.boom || 1) < 0) { nx = -nx; ny = -ny; }          // belly bulges to leeward
+  const [cl] = sailCoef(s.aoa), q = (s.aws / SEA.tws) ** 2;
+  let belly = Math.min(1, cl * q / 1.6) * 9;
+  const flutter = s.luff || s.lower > 0;
+  if (flutter) belly = Math.sin(time * 31) * 3.5 + Math.sin(time * 17) * 1.5;
+  ctx.fillStyle = flutter ? 'rgba(238,240,244,0.95)' : 'rgba(255,255,255,0.97)';
+  ctx.strokeStyle = '#8f99a6'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(6, 0);
+  if (flutter) {   // a flapping sail ripples along its length
+    const n = 5;
+    for (let i = 1; i <= n; i++) { const u = i / n, wv = Math.sin(time * 30 + u * 9) * 3 * Math.sin(u * Math.PI); ctx.lineTo(6 + (bx - 6) * u + nx * (belly * Math.sin(u * Math.PI) + wv), by * u + ny * (belly * Math.sin(u * Math.PI) + wv)); }
+  } else ctx.quadraticCurveTo(mx + nx * belly * 2, my + ny * belly * 2, bx, by);
+  ctx.closePath(); ctx.fill(); ctx.stroke();
   ctx.strokeStyle = '#555'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(6, 0); ctx.lineTo(bx, by); ctx.stroke();
   ctx.fillStyle = '#444'; ctx.beginPath(); ctx.arc(6, 0, 2.5, 0, 7); ctx.fill();
+  // masthead wind vane: points where the apparent wind blows
+  const va = Math.atan2(-Math.sin(s.awa), -Math.cos(s.awa));
+  ctx.strokeStyle = '#e74c3c'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(6, 0); ctx.lineTo(6 + Math.cos(va) * 11, Math.sin(va) * 11); ctx.stroke();
   ctx.restore();
 }
 function drawSailHUD() {
-  const s = sail;
-  // wind
+  const s = sail, w = s.wind;
+  // true wind: direction and strength
   const wx = VW - 50, wy = 50;
   ctx.fillStyle = 'rgba(0,0,0,0.3)'; ctx.beginPath(); ctx.arc(wx, wy, 28, 0, 7); ctx.fill();
-  ctx.save(); ctx.translate(wx, wy); ctx.rotate(SEA.windTo);
-  ctx.fillStyle = '#fff'; ctx.fillRect(-16, -2, 22, 4); ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(4, -8); ctx.lineTo(4, 8); ctx.fill();
+  ctx.save(); ctx.translate(wx, wy); ctx.rotate(w.dir);
+  ctx.fillStyle = w.gust > 0.3 ? '#bfe3ff' : '#fff'; ctx.fillRect(-16, -2, 22, 4); ctx.beginPath(); ctx.moveTo(16, 0); ctx.lineTo(4, -8); ctx.lineTo(4, 8); ctx.fill();
   ctx.restore();
-  smallText('WIND', wx, wy + 44, 11, '#fff', 'center');
-  smallText((s.v / 150 * 7).toFixed(1) + ' knots', wx, wy + 60, 11, '#fff', 'center');
+  smallText(`WIND ${(w.speed / SEA.tws * 8).toFixed(0)} kn${w.gust > 0.3 ? ' · gust' : ''}`, wx, wy + 44, 11, '#fff', 'center');
+  smallText('boat ' + Math.max(0, s.v / 150 * 7).toFixed(1) + ' kn', wx, wy + 60, 11, '#fff', 'center');
   if (s.phase !== 'sail') return;
   // arrow to the next mark when it is off screen
   const m = nextMark(s), dx = m.x - s.cam.x - VW / 2, dy = m.y - s.cam.y - VH / 2;
@@ -1094,21 +1181,24 @@ function drawSailHUD() {
     ctx.restore();
   }
   // player 1: rudder
-  ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(8, VH - 46, 214, 36);
-  smallText(`${NAMES[0]}:  A / D  steer`, 18, VH - 23, 15);
-  // player 2: trim meter, keep the marker in the green
-  const mw = 220, mx = VW - mw - 24, my = VH - 30;
-  ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(mx - 12, VH - 74, mw + 24, 64);
-  smallText(`${NAMES[1]}:  ← / →  trim the sail`, mx, VH - 54, 14);
+  ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(8, VH - 62, 240, 52);
+  smallText(`${NAMES[0]}:  A / D  steer`, 18, VH - 40, 15);
+  if (s.irons) smallText('Nose in the wind! Steer away from it', 18, VH - 20, 12, '#ffb3a8');
+  // player 2: sheet. Green = the sail meets the wind at a good angle
+  const mw = 220, mx = VW - mw - 24, my = VH - 38;
+  ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(mx - 12, VH - 82, mw + 24, 72);
+  smallText(`${NAMES[1]}:  ← / →  trim the sail`, mx, VH - 62, 14);
   ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.fillRect(mx, my, mw, 10);
-  const zx = mx + (s.ideal - 0.16) / 1.5 * mw, zw = 0.32 / 1.5 * mw;
-  ctx.fillStyle = '#5fd35a'; ctx.fillRect(Math.max(mx, zx), my, Math.min(zw, mx + mw - zx), 10);
-  const kx = mx + s.sheet / 1.5 * mw, good = Math.abs(s.sheet - s.ideal) < 0.16;
+  const zx = mx + (s.ideal - 0.15) / 1.45 * mw, zw = 0.3 / 1.45 * mw;
+  ctx.fillStyle = '#5fd35a'; ctx.fillRect(clamp(zx, mx, mx + mw), my, clamp(zx + zw, mx, mx + mw) - clamp(zx, mx, mx + mw), 10);
+  const kx = mx + s.sheet / 1.45 * mw, good = !s.luff && !s.stall && Math.abs(s.sheet - s.ideal) < 0.15;
   ctx.fillStyle = good ? '#ffffff' : '#ffb3a8';
   ctx.beginPath(); ctx.moveTo(kx, my - 1); ctx.lineTo(kx - 7, my - 11); ctx.lineTo(kx + 7, my - 11); ctx.fill();
   ctx.fillRect(kx - 1.5, my, 3, 10);
-  smallText('IN', mx - 2, my + 22, 9, 'rgba(255,255,255,0.7)');
-  smallText('OUT', mx + mw - 18, my + 22, 9, 'rgba(255,255,255,0.7)');
+  smallText('IN', mx - 2, my + 21, 9, 'rgba(255,255,255,0.7)');
+  smallText('OUT', mx + mw - 18, my + 21, 9, 'rgba(255,255,255,0.7)');
+  const msg = s.irons ? '' : s.luff ? 'Flapping! Pull in ←' : s.stall ? 'Too tight! Let out →' : good ? 'Perfect trim' : '';
+  if (msg) smallText(msg, mx + mw / 2, my + 21, 11, good ? '#9dff9a' : '#ffd27a', 'center');
 }
 
 // ------------------------------------------------------------------ editor
@@ -1612,6 +1702,6 @@ window.__G = {
   get revealT() { return revealT; }, setReveal, start: startGame, step: n => { for (let i = 0; i < n; i++) update(STEP); draw(); },
   crateHit: i => crateHit(players[i]), keys, tile, solid,
   get sail() { return sail; }, get sailed() { return sailed; }, get lilStar() { return lilStar; }, get fade() { return fade; },
-  get caption() { return capCur; }, GATES, GOAL, SEA, ISLES, polar, angDiff, board: () => board, arrive: () => arrive, groundTop, get score() { return score; }, get palT() { return palT; },
+  get caption() { return capCur; }, GATES, GOAL, SEA, ISLES, windAt, angDiff, board: () => board, arrive: () => arrive, groundTop, get score() { return score; }, get palT() { return palT; },
 };
 })();

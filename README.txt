@@ -32,9 +32,13 @@ THE GAME – Botond & Nika's story, about 2–3 minutes
      on the other's head to reach it ("Better together").
   3. The harbour: Bálint and Peti wave next to Courage. When BOTH walk to
      the end of the dock, they set sail.
-  4. Sailing to Ekholmen (top-down):
+  4. Sailing to Ekholmen (top-down, real wind):
        Botond  A / D        steer
        Nika    ← / →        trim the sail – keep the marker in the GREEN
+     The wind comes from the north-west, shifts slowly, and gusts show as
+     darker patches on the water. The sail flaps if it is let out too far,
+     stalls if pulled in too tight, and swings across when the wind passes
+     behind the boat. Pointing straight into the wind stops the boat.
      Follow the yellow arrow through the red/green buoys. Bumping an
      island only slows the boat. After 75 s the sea starts helping, so
      nobody can get stuck.
