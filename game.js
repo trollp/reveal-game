@@ -1054,7 +1054,8 @@ function drawBoatSide(x, wl) {       // "Courage": white hull, red bottom
 //  - Lift and drag on the sail push the boat forward and sideways; the keel
 //    resists sideways drift and the boat heels.
 const SEA = { w: 4400, h: 1300, windTo: 0.75, tws: 160 };
-const ASSIST_AFTER = 150;   // seconds before the sea starts helping
+const ASSIST_AFTER = 150;
+const HEEL_K = 0.32;           // heel per unit of sideways sail force   // seconds before the sea starts helping
 const ISLES = [
   { parts: [[650, 520, 110], [690, 700, 120], [640, 880, 110], [700, 1060, 120], [650, 1230, 110]] },
   { parts: [[1250, 80, 120], [1220, 260, 120], [1280, 440, 120], [1240, 620, 110], [1270, 780, 100]] },
@@ -1077,12 +1078,27 @@ const SAUNA = { x: 4035, y: 655 };   // on Ekholmen's western shore
 const NIGHT_AT = 1, NIGHT_LEN = 2.6, STAR_AT = 4.4, STAR_LEN = 1.7, LEAVE_AT = 7.6;
 let sail = null;
 const angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
-function windAt(x, y, t) {             // true wind: slow shifts plus gusts drifting downwind
-  const dir = SEA.windTo + 0.2 * Math.sin(t * 0.07) + 0.08 * Math.sin(t * 0.23 + 1.3);
+// The wind changes along the way (direction it blows TO, by how far east you are):
+// NW reach, then north, a tight NNE leg, a run with the wind from the west, then
+// a headwind from the east-north-east (tack!), and a close reach to Ekholmen.
+// Each entry: from this x on, the wind blows towards dir (blended over 300 px).
+const WIND_COURSE = [[0, 0.75], [1250, 1.45], [1850, 1.95], [2450, 0.15], [3050, 2.75], [3700, 2.2]];
+function windCourse(x) {
+  let d = WIND_COURSE[0][1];
+  for (let i = 1; i < WIND_COURSE.length; i++) {
+    const [xi, di] = WIND_COURSE[i], u = clamp((x - xi + 150) / 300, 0, 1);
+    if (u <= 0) break;
+    d += angDiff(di, d) * u * u * (3 - 2 * u);
+  }
+  return d;
+}
+function windAt(x, y, t) {             // true wind: changes along the course, shifts, strength and gusts
+  const dir = windCourse(x) + 0.22 * Math.sin(t * 0.09) + 0.1 * Math.sin(t * 0.31 + 1.3);
+  const strength = 0.95 + 0.3 * Math.sin(t * 0.06 + 0.7) + 0.12 * Math.sin(t * 0.17 + x / 700);   // ~5.5 to 11 kn, gusts on top
   const c = Math.cos(dir), sn = Math.sin(dir);
   const along = x * c + y * sn, across = -x * sn + y * c;
   const gust = clamp((Math.sin(along / 210 - t * 0.9) * Math.sin(across / 300 + t * 0.21) - 0.25) / 0.75, 0, 1);
-  return { dir, speed: SEA.tws * (1 + 0.4 * gust), gust };
+  return { dir, speed: SEA.tws * strength * (1 + 0.45 * gust), gust };
 }
 function sailCoef(a) {                 // angle of attack -> [lift, drag] coefficients
   a = Math.min(a, Math.PI / 2);
@@ -1092,7 +1108,7 @@ function sailCoef(a) {                 // angle of attack -> [lift, drag] coeffi
 function nextMark(s) { return s.gate < GATES.length ? { x: GATES[s.gate][0], y: GATES[s.gate][1] } : GOAL; }
 function startSail() {
   state = 'sail';
-  sail = { x: 210, y: 650, h: -0.35, v: 30, drift: 0, heel: 0, sheet: 0.6, boom: -0.6, ideal: 0.6, awa: 2, aws: 160, aoa: 0.3,
+  sail = { x: 210, y: 650, h: -0.75, v: 30, drift: 0, heel: 0, sheet: 0.6, boom: -0.6, ideal: 0.6, awa: 2, aws: 160, aoa: 0.3,
     luff: false, stall: false, irons: false, t: 0, gate: 0, phase: 'sail', at: 0, flapT: 0,
     cam: { x: 0, y: 0 }, bumpT: 0, wakeT: 0, wake: [], fx: [], streaks: [], starP: null, lower: 0, wind: windAt(210, 650, 0) };
   sailCamera(true);
@@ -1107,6 +1123,7 @@ function sailCamera(snap) {
 }
 function updateSail(dt) {
   const s = sail;
+  if (fade && s.phase === 'sail') return;   // nothing moves until the screen has faded in
   s.t += dt; s.bumpT -= dt;
   tickCaption(dt);
   const w = windAt(s.x, s.y, s.t); s.wind = w;
@@ -1154,12 +1171,17 @@ function updateSail(dt) {
   if (px * nxw + py * nyw < 0) { px = -px; py = -py; }
   const fx = q * (cl * px + cd * ax), fy = q * (cl * py + cd * ay);
   const fwd = fx * ch + fy * sh, side = -fx * sh + fy * ch;
-  s.v += (125 * fwd - 0.25 * s.v - 0.0095 * s.v * Math.abs(s.v)) * dt;
+  s.over = Math.max(0, Math.abs(s.heel) - 0.75) / 0.25;    // heeling too far: the rudder bites less, the boat slows
+  s.v += (125 * fwd * (1 - 0.45 * s.over) - 0.25 * s.v - 0.0095 * s.v * Math.abs(s.v)) * dt;
   if (assist && s.phase === 'sail') s.v = Math.max(s.v, 70);
   if (s.phase !== 'sail') s.v *= Math.pow(0.3, dt);
   s.v = Math.max(s.v, -12);
   s.drift += (30 * side - 5 * s.drift) * dt;               // the keel resists sideways drift
-  s.heel = lerp(s.heel, clamp(side * 0.4, -1, 1), Math.min(1, dt * 3));
+  s.heel = lerp(s.heel, clamp(side * HEEL_K, -1, 1), Math.min(1, dt * 2.2));
+  if (Math.abs(s.heel) > 0.6 && s.v > 60 && Math.random() < dt * 14 * Math.abs(s.heel)) {   // spray off the windward bow
+    const wwd = -Math.sign(s.heel), a = s.h + wwd * 0.5;
+    s.fx.push({ x: s.x + Math.cos(s.h) * 36 + Math.cos(a + wwd * 1.2) * 8, y: s.y + Math.sin(s.h) * 36 + Math.sin(a + wwd * 1.2) * 8, vx: Math.cos(a + wwd) * 50 + Math.cos(s.h) * s.v * 0.4, vy: Math.sin(a + wwd) * 50 + Math.sin(s.h) * s.v * 0.4, life: 0.35, col: 'rgba(255,255,255,0.85)' });
+  }
   s.luff = s.aoa < 0.1 && s.phase === 'sail';
   s.stall = s.aoa > 0.65 && Math.abs(awa) < 2.3;
   s.irons = Math.abs(awa) < 0.6 && s.phase === 'sail';
@@ -1321,19 +1343,25 @@ function drawBoatTop(x, y, s) {
   ctx.save(); ctx.translate(x, y); ctx.rotate(s.h); ctx.scale(1.5, 1.5);
   if (s.v > 30) { ctx.strokeStyle = `rgba(255,255,255,${Math.min(0.7, s.v / 200)})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(14, 0, 16, -0.9, 0.9); ctx.stroke(); }
   // heeling: the hull leans to leeward, so its shadow and the red bottom show on the windward side
-  ctx.save(); ctx.translate(0, -s.heel * 4); hull(1.05); ctx.fillStyle = 'rgba(0,20,50,0.25)'; ctx.fill(); ctx.restore();
-  hull(1.12); ctx.fillStyle = '#c0392b'; ctx.fill();
-  ctx.save(); ctx.translate(0, s.heel * 2); hull(1); ctx.fillStyle = '#fbfbf8'; ctx.fill(); ctx.restore();
-  ctx.fillStyle = '#c9a57c'; ctx.fillRect(-17, -5 + s.heel * 2, 12, 10);   // cockpit
-  ctx.fillStyle = '#e6e6e2'; ctx.fillRect(-4, -6 + s.heel * 2, 14, 12);    // cabin roof
-  // crew sit on the windward side: Botond at the helm, Nika at the sheet
-  const ww = s.boom > 0 ? -1 : 1;
-  ctx.fillStyle = '#2a1d15'; ctx.beginPath(); ctx.arc(-14, ww * 3, 3.6, 0, 7); ctx.fill();
-  ctx.fillStyle = '#e3a25c'; ctx.beginPath(); ctx.arc(-8, ww * 4.5, 3.6, 0, 7); ctx.fill();
+  // the deck tilts towards leeward, so the red bottom shows on the windward side
+  const hl = s.heel, ah = Math.abs(hl), lee = Math.sign(hl) || 1;
+  ctx.save(); ctx.translate(0, hl * 7); hull(1.05); ctx.fillStyle = 'rgba(0,20,50,0.25)'; ctx.fill(); ctx.restore();
+  ctx.save(); ctx.translate(0, -hl * 1.5); ctx.scale(1, 1 + ah * 0.12); hull(1.08); ctx.fillStyle = '#c0392b'; ctx.fill(); ctx.restore();
+  ctx.save(); ctx.translate(0, hl * 3); ctx.scale(1, 1 - ah * 0.22); hull(1); ctx.fillStyle = '#fbfbf8'; ctx.fill(); ctx.restore();
+  const dy = hl * 3;
+  ctx.fillStyle = '#c9a57c'; ctx.fillRect(-17, -5 * (1 - ah * 0.22) + dy, 12, 10 * (1 - ah * 0.22));   // cockpit
+  ctx.fillStyle = '#e6e6e2'; ctx.fillRect(-4, -6 * (1 - ah * 0.22) + dy, 14, 12 * (1 - ah * 0.22));    // cabin roof
+  // crew on the windward side, leaning out further the more she heels
+  const ww = s.boom > 0 ? -1 : 1, hike = ah * 3;
+  ctx.fillStyle = '#2a1d15'; ctx.beginPath(); ctx.arc(-14, ww * (3 + hike) + dy, 3.6, 0, 7); ctx.fill();
+  ctx.fillStyle = '#e3a25c'; ctx.beginPath(); ctx.arc(-8, ww * (4.5 + hike) + dy, 3.6, 0, 7); ctx.fill();
+  // heeled mast: seen from above, the masthead leans out to leeward
+  const mtx = 6, mty = lee * ah * 20 + dy;
+  if (ah > 0.05) { ctx.strokeStyle = 'rgba(200,205,210,0.9)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(6, dy); ctx.lineTo(mtx, mty); ctx.stroke(); }
   // boom and sail: drawn where the physics put them
   const ang = Math.PI - s.boom, len = 27;
-  const bx = 6 + Math.cos(ang) * len, by = Math.sin(ang) * len;
-  const mx = (6 + bx) / 2, my = by / 2;
+  const bx = 6 + Math.cos(ang) * len, by = Math.sin(ang) * len + dy + lee * ah * 6;
+  const mx = (6 + bx) / 2, my = (dy + by) / 2;
   let nx = -Math.sin(ang), ny = Math.cos(ang);
   if (ny * Math.sign(s.boom || 1) < 0) { nx = -nx; ny = -ny; }          // belly bulges to leeward
   const [cl] = sailCoef(s.aoa), q = (s.aws / SEA.tws) ** 2;
@@ -1342,17 +1370,18 @@ function drawBoatTop(x, y, s) {
   if (flutter) belly = Math.sin(time * 31) * 3.5 + Math.sin(time * 17) * 1.5;
   ctx.fillStyle = flutter ? 'rgba(238,240,244,0.95)' : 'rgba(255,255,255,0.97)';
   ctx.strokeStyle = '#8f99a6'; ctx.lineWidth = 1;
-  ctx.beginPath(); ctx.moveTo(6, 0);
+  // the sail spans from the boom up to the (leaning) masthead
+  ctx.beginPath(); ctx.moveTo(6, dy);
   if (flutter) {   // a flapping sail ripples along its length
     const n = 5;
-    for (let i = 1; i <= n; i++) { const u = i / n, wv = Math.sin(time * 30 + u * 9) * 3 * Math.sin(u * Math.PI); ctx.lineTo(6 + (bx - 6) * u + nx * (belly * Math.sin(u * Math.PI) + wv), by * u + ny * (belly * Math.sin(u * Math.PI) + wv)); }
+    for (let i = 1; i <= n; i++) { const u = i / n, wv = Math.sin(time * 30 + u * 9) * 3 * Math.sin(u * Math.PI); ctx.lineTo(6 + (bx - 6) * u + nx * (belly * Math.sin(u * Math.PI) + wv), dy + (by - dy) * u + ny * (belly * Math.sin(u * Math.PI) + wv)); }
   } else ctx.quadraticCurveTo(mx + nx * belly * 2, my + ny * belly * 2, bx, by);
-  ctx.closePath(); ctx.fill(); ctx.stroke();
-  ctx.strokeStyle = '#555'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(6, 0); ctx.lineTo(bx, by); ctx.stroke();
-  ctx.fillStyle = '#444'; ctx.beginPath(); ctx.arc(6, 0, 2.5, 0, 7); ctx.fill();
+  ctx.lineTo(mtx, mty); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = '#555'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(6, dy); ctx.lineTo(bx, by); ctx.stroke();
+  ctx.fillStyle = '#444'; ctx.beginPath(); ctx.arc(mtx, mty, 2.5, 0, 7); ctx.fill();
   // masthead wind vane: points where the apparent wind blows
   const va = Math.atan2(-Math.sin(s.awa), -Math.cos(s.awa));
-  ctx.strokeStyle = '#e74c3c'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(6, 0); ctx.lineTo(6 + Math.cos(va) * 11, Math.sin(va) * 11); ctx.stroke();
+  ctx.strokeStyle = '#e74c3c'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(mtx, mty); ctx.lineTo(mtx + Math.cos(va) * 11, mty + Math.sin(va) * 11); ctx.stroke();
   ctx.restore();
 }
 function drawSailHUD() {
@@ -1393,7 +1422,7 @@ function drawSailHUD() {
   ctx.fillRect(kx - 1.5, my, 3, 10);
   smallText('IN', mx - 2, my + 21, 9, 'rgba(255,255,255,0.7)');
   smallText('OUT', mx + mw - 18, my + 21, 9, 'rgba(255,255,255,0.7)');
-  const msg = s.irons ? '' : s.luff ? 'Flapping! Pull in ←' : s.stall ? 'Too tight! Let out →' : good ? 'Perfect trim' : '';
+  const msg = s.irons ? '' : s.over > 0.3 ? 'Heeling hard! Let out →' : s.luff ? 'Flapping! Pull in ←' : s.stall ? 'Too tight! Let out →' : good ? 'Perfect trim' : '';
   if (msg) smallText(msg, mx + mw / 2, my + 21, 11, good ? '#9dff9a' : '#ffd27a', 'center');
 }
 

@@ -128,7 +128,7 @@ ok(boostJump(0, 1), 'Botond climbs onto her head');
 ok(onTopOf(G.players[0], 9), 'and with the boost jump reaches the top of the wall');
 ok(walkTo(0, 90.5 * T), 'Botond stands on the plate on top');
 ok(G.gateOpen.R, 'the tunnel gate opens');
-ok(walkTo(1, 93.5 * T), 'Nika walks through the tunnel');
+ok(walkTo(1, 96.5 * T), 'Nika walks through the tunnel');
 ok(walkTo(0, 94.5 * T), 'Botond jumps down on the other side');
 
 // --- puzzle 3: both plates at the same time; one is on a ledge
@@ -159,19 +159,37 @@ ok(G.state === 'sail' && G.sail, 'sailing mini-game started');
 const wps = [];
 for (const [gx, gy] of G.GATES) wps.push([gx - 150, gy], [gx + 80, gy]);
 wps.push([G.GOAL.x, G.GOAL.y]);
-let wi = 0, st = 0, bumps = 0, lastBump = 0;
+let wi = 0, st = 0, bumps = 0, lastBump = 0, tack = 0, tacks = 0, maxHeel = 0, irons = 0; const windDirs = [], windKn = [];
 while (G.state === 'sail' && G.sail.phase === 'sail' && st < 200) {
   const s = G.sail, [wx, wy] = wps[Math.min(wi, wps.length - 1)];
-  if (Math.hypot(wx - s.x, wy - s.y) < 70 && wi < wps.length - 1) wi++;
-  const err = G.angDiff(Math.atan2(wy - s.y, wx - s.x), s.h);
+  if (Math.hypot(wx - s.x, wy - s.y) < 70 && wi < wps.length - 1) { wi++; if (process.env.TRACE) console.log(`   wp ${wi} at ${st.toFixed(0)}s bumps ${bumps} irons ${irons.toFixed(1)} tacks ${tacks}`); }
+  // upwind: sail close-hauled and tack when the mark is far enough to the other side
+  const brg = Math.atan2(wy - s.y, wx - s.x), from = s.wind.dir + Math.PI, b = G.angDiff(brg, from);
+  let want = brg;
+  if (Math.abs(b) < 0.9) {
+    if (!tack || (Math.sign(b) !== tack && Math.hypot(wx - s.x, wy - s.y) * Math.abs(Math.sin(b)) > 110)) { tack = Math.sign(b) || 1; tacks++; }
+    want = from + tack * 0.9;
+  } else tack = 0;
+  maxHeel = Math.max(maxHeel, Math.abs(s.heel)); if (s.irons) irons += 1 / 120;
+  windDirs.push(s.wind.dir); windKn.push(s.wind.speed / G.SEA.tws * 8);
+  const err = G.angDiff(want, s.h);
   E.hold('KeyA', err < -0.05); E.hold('KeyD', err > 0.05);
-  E.hold('ArrowLeft', s.sheet > s.ideal + 0.04); E.hold('ArrowRight', s.sheet < s.ideal - 0.04);
+  const goal = s.over > 0.2 ? s.sheet + 0.2 : s.ideal;
+  E.hold('ArrowLeft', s.sheet > goal + 0.04); E.hold('ArrowRight', s.sheet < goal - 0.04);
   if (s.bumpT > lastBump + 0.1) bumps++;
   lastBump = s.bumpT;
   G.step(1); st += 1 / 120;
+  if (process.env.TRACE && Math.floor(st * 120) % 240 === 0) console.log(`     t${st.toFixed(0)} x${s.x | 0} y${s.y | 0} h${s.h.toFixed(2)} v${s.v | 0} wind->${s.wind.dir.toFixed(2)} ${(s.wind.speed / 20).toFixed(1)}kn awa${s.awa.toFixed(2)} sheet${s.sheet.toFixed(2)}/${s.ideal.toFixed(2)} heel${s.heel.toFixed(2)} wp${wi} tack${tack}`);
 }
 for (const c of ['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight']) E.hold(c, false);
 ok(G.sail && G.sail.phase === 'anchor', `sailed to Ekholmen in ${st.toFixed(0)}s, all ${G.sail && G.sail.gate} marks passed, ${bumps} bumps`);
+{
+  const spread = Math.max(...windDirs) - Math.min(...windDirs);
+  console.log(`   wind ${Math.min(...windKn).toFixed(1)}-${Math.max(...windKn).toFixed(1)} kn, direction range ${(spread * 57.3).toFixed(0)} deg, ${tacks} tack(s), in irons ${irons.toFixed(1)}s, max heel ${maxHeel.toFixed(2)}`);
+  ok(spread > 2 && tacks >= 1, 'the wind changes along the way, with a headwind leg that needs tacking');
+  ok(Math.max(...windKn) - Math.min(...windKn) > 5, 'the wind strength changes');
+  ok(maxHeel > 0.6, 'the boat heels hard in strong wind');
+}
 ok(st < G.ASSIST_AFTER, `a good crew makes it before the helping current kicks in (${G.ASSIST_AFTER}s)`);
 ok(!G.caption || !/favourite/.test(G.caption.text + (G.caption.sub || '')), 'no caption at Ekholmen');
 G.step(120 * 3.8);
@@ -207,6 +225,19 @@ ok(E.G.groundTop(87) === 14 * T && E.G.groundTop(119) === 14 * T && E.G.groundTo
 let gapW = 0; for (let x = 147; x < 164; x++) if (!E.G.solid(T0(x, 14))) gapW++;
 ok(gapW >= 15, `the sea is too wide to jump (${gapW} tiles)`);
 
+// ------------------------------------------------------- no soft-lock at the wall
+{
+  const E3 = makeEnv({ 'bigReveal.choice': 'A' }), G3 = E3.G; E3.tap('Space'); G3.step(10);
+  const [b, n] = G3.players;
+  const put = (q, wx) => { q.x = wx - q.w / 2; q.y = G3.groundTop(Math.floor(wx / T)) - q.h - 1; q.vx = q.vy = 0; };
+  put(b, 85 * T); put(n, 95 * T); G3.step(30);      // one went over without holding the plate
+  ok(!G3.gateOpen.R, 'wall: one on each side, tunnel closed');
+  put(n, 93.5 * T); G3.step(20);
+  ok(G3.gateOpen.R, 'the one on the far side opens the tunnel from there');
+  for (let i = 0; i < 240 && b.x < 92 * T; i++) { E3.hold('KeyD', true); G3.step(1); }
+  E3.hold('KeyD', false);
+  ok(b.x > 91 * T, 'and the other walks through: nobody is stuck');
+}
 // ------------------------------------------------------- milestones
 {
   const E2 = makeEnv({ 'bigReveal.choice': 'A' }), G2 = E2.G; E2.tap('Space'); G2.step(10);

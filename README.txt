@@ -47,8 +47,10 @@ THE GAME – Botond & Nika's story, about 3–5 minutes
   4. Sailing to Ekholmen (top-down, real wind):
        Botond  A / D        steer
        Nika    ← / →        trim the sail – keep the marker in the GREEN
-     The wind comes from the north-west, shifts slowly, and gusts show as
-     darker patches on the water. The sail flaps if it is let out too far,
+     The wind turns as you sail through the archipelago (one stretch is
+     a headwind: tack!), its strength changes, and gusts show as darker
+     patches on the water. Strong wind and a tight sail make the boat heel;
+     heeling too far slows it down, so ease the sail out in gusts. The sail flaps if it is let out too far,
      stalls if pulled in too tight, and swings across when the wind passes
      behind the boat. Pointing straight into the wind stops the boat.
      Follow the yellow arrow through the red/green buoys. Bumping an
