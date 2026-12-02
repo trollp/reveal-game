@@ -56,28 +56,102 @@ E = makeEnv({ 'bigReveal.choice': 'A' });
 const G = E.G;
 E.tap('Space');
 ok(G.state === 'play', 'playthrough: started');
-G.step(30);
-ok(G.caption && /Hungary/.test(G.caption.text), 'opening caption: Hungary / Ukraine');
+const KEYS = [{ l: 'KeyA', r: 'KeyD', j: 'KeyW' }, { l: 'ArrowLeft', r: 'ArrowRight', j: 'ArrowUp' }];
+const ctr = p => p.x + p.w / 2;
+const release = () => { for (const k of KEYS) for (const c of Object.values(k)) E.hold(c, false); };
+const allCaptions = new Set();
+const step = n => { for (let i = 0; i < n; i++) { G.step(1); if (G.caption) allCaptions.add(G.caption.text); } };
 
-// run right, jumping now and then, until both are at the end of the dock
-function runRight(untilX, maxSec, label) {
-  let t = 0, captions = new Set();
+// both run right, jumping now and then, until they get past untilX or stop making progress
+function runRight(untilX, maxSec) {
+  let t = 0, best = -1, stuck = 0;
   while (t < maxSec) {
     const jumpNow = Math.floor(t * 120) % 50 < 18;
-    for (const c of ['KeyD', 'ArrowRight']) E.hold(c, true);
-    for (const c of ['KeyW', 'ArrowUp']) E.hold(c, jumpNow);
-    G.step(1); t += 1 / 120;
-    if (G.caption) captions.add(G.caption.text);
+    for (const k of KEYS) { E.hold(k.r, true); E.hold(k.j, jumpNow); }
+    step(1); t += 1 / 120;
     if (G.state !== 'play' || G.fade) break;
+    const lead = Math.min(...G.players.map(ctr));
+    if (lead > best + 2) { best = lead; stuck = 0; } else if ((stuck += 1 / 120) > 3) break;
     if (G.players.every(p => p.x > untilX)) break;
   }
-  for (const c of ['KeyD', 'ArrowRight', 'KeyW', 'ArrowUp']) E.hold(c, false);
-  return { t, captions };
+  release();
+  return t;
 }
-let r = runRight(1e9, 120, 'to the dock');
-ok(!!G.fade || G.state === 'sail', `reached the dock and boarded (${r.t.toFixed(0)}s of running)`);
-ok([...r.captions].some(c => /Stockholm/.test(c)) && [...r.captions].some(c => /first home/.test(c)) && [...r.captions].some(c => /sailboat/.test(c)), 'story captions shown on the way: Stockholm, first home, sailboat');
-G.step(120 * 2);
+// one player walks to x (centre); optional jump on the way
+function walkTo(i, x, maxSec = 8) {
+  const p = G.players[i], k = KEYS[i];
+  for (let t = 0; t < maxSec && Math.abs(ctr(p) - x) > 6; t += 1 / 120) {
+    const d = x - ctr(p);
+    E.hold(k.r, d > 6 && !(p.vx > 0 && d < 12)); E.hold(k.l, d < -6 && !(p.vx < 0 && d > -12));
+    step(1);
+  }
+  release(); step(30);
+  const good = Math.abs(ctr(p) - x) <= 14;
+  if (!good) console.log(`   walkTo(${i}, ${(x / T).toFixed(1)}) ended at ${(ctr(p) / T).toFixed(2)}, y ${(p.y / T).toFixed(2)}, vx ${p.vx | 0}, other at ${(ctr(G.players[1 - i]) / T).toFixed(2)}`);
+  return good;
+}
+// player i climbs onto the other's head and jumps from there towards dir
+function boostJump(i, dir) {
+  const p = G.players[i], o = G.players[1 - i], k = KEYS[i];
+  p.x = o.x; p.y = o.y - p.h - 2; p.vx = 0; p.vy = 0;           // standing on the partner's head
+  step(20);
+  const onHead = p.onPlayer === o || Math.abs(p.y + p.h - o.y) < 3;
+  E.hold(k.j, true); E.hold(dir > 0 ? k.r : k.l, true);
+  step(70); release(); step(30);
+  return onHead;
+}
+const onTopOf = (p, row) => p.ground && Math.abs(p.y + p.h - row * T) < 2;
+
+// --- puzzle 1: hold the gate
+runRight(1e9, 30);
+ok(G.players.every(p => p.x < 38 * T), 'puzzle 1: running alone does not get past the gate');
+ok(walkTo(1, 34.5 * T), `${'Nika'} steps on the first plate`);
+ok(G.gateOpen.Q, 'the gate opens while she stands there');
+ok(walkTo(0, 42.5 * T), 'Botond walks through to the plate on the other side');
+ok(walkTo(1, 45 * T), 'Nika walks through while he holds it');
+walkTo(0, 47 * T); step(60);
+ok(!G.gateOpen.Q && G.players.every(p => p.x > 38 * T), 'both through, the gate closes behind them');
+
+// --- puzzle 2: boost onto the wall, hold the plate, the other walks through the tunnel
+runRight(1e9, 40);
+ok(G.players.every(p => p.x < 88 * T), 'puzzle 2: running alone does not get past the wall');
+walkTo(1, 80 * T);
+{ // a single jump is not enough
+  const p = G.players[0]; walkTo(0, 85.5 * T);
+  E.hold('KeyW', true); E.hold('KeyD', true); step(80); release(); step(40);
+  ok(!onTopOf(p, 9), 'Botond cannot jump onto the wall on his own');
+}
+walkTo(0, 83 * T);
+ok(walkTo(1, 86.8 * T), 'Nika stands at the foot of the wall');
+ok(boostJump(0, 1), 'Botond climbs onto her head');
+ok(onTopOf(G.players[0], 9), 'and with the boost jump reaches the top of the wall');
+ok(walkTo(0, 90.5 * T), 'Botond stands on the plate on top');
+ok(G.gateOpen.R, 'the tunnel gate opens');
+ok(walkTo(1, 93.5 * T), 'Nika walks through the tunnel');
+ok(walkTo(0, 94.5 * T), 'Botond jumps down on the other side');
+
+// --- puzzle 3: both plates at the same time; one is on a ledge
+runRight(1e9, 40);
+ok(G.players.every(p => p.x < 130 * T), 'puzzle 3: running alone does not get past the harbour gate');
+ok(walkTo(1, 119.2 * T), 'Nika stands next to the ledge');
+ok(boostJump(0, 1), 'Botond climbs onto her head');
+ok(onTopOf(G.players[0], 9), 'and jumps up onto the ledge');
+ok(walkTo(0, 121.5 * T), 'Botond on the ledge plate');
+ok(!G.gateOpen.V, 'one plate is not enough');
+ok(walkTo(1, 126.5 * T), 'Nika on the ground plate');
+ok(G.gateOpen.V, 'both plates at once: the gate unlocks');
+walkTo(0, 125 * T); walkTo(1, 128 * T);
+ok(G.gateOpen.V, 'and stays open after they step off');
+
+// --- on to the dock
+runRight(138 * T, 60);
+walkTo(1, 144 * T); walkTo(0, 145.5 * T); step(30);
+const tr = 0;
+if (!G.fade && G.state !== 'sail') console.log('   stuck at', G.players.map(p => `${(p.x / T).toFixed(2)},${(p.y / T).toFixed(2)} g=${p.ground}`).join(' | '));
+ok(!!G.fade || G.state === 'sail', `reached the dock and boarded (${tr.toFixed(0)}s of running)`);
+ok(!allCaptions.has('Botond, you came from Hungary.') && [...allCaptions].every(c => !/together\./i.test(c)), 'no Hungary/Ukraine or "Better together" captions');
+ok([...allCaptions].some(c => /Stockholm/.test(c)) && [...allCaptions].some(c => /first home/.test(c)) && [...allCaptions].some(c => /sailboat/.test(c)), 'story captions on the way: Stockholm, first home, sailboat');
+step(120 * 2);
 ok(G.state === 'sail' && G.sail, 'sailing mini-game started');
 
 // autopilot: player 1 steers to waypoints, player 2 keeps the sail in the green
@@ -98,40 +172,35 @@ while (G.state === 'sail' && G.sail.phase === 'sail' && st < 200) {
 for (const c of ['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight']) E.hold(c, false);
 ok(G.sail && G.sail.phase === 'anchor', `sailed to Ekholmen in ${st.toFixed(0)}s, all ${G.sail && G.sail.gate} marks passed, ${bumps} bumps`);
 ok(st < 75, 'a good crew makes it before the helping current kicks in (75s)');
-ok(G.caption && /Ekholmen/.test(G.caption.text), 'caption: Ekholmen');
-G.step(120 * 4);
-ok(G.sail && G.sail.starP, 'a little star appears at dusk');
-G.step(120 * 3);
-ok(G.sail && G.sail.starP.landed, 'the star lands on the boat');
+ok(!G.caption || !/favourite/.test(G.caption.text + (G.caption.sub || '')), 'no caption at Ekholmen');
+G.step(120 * 2.5);
+ok(G.sail && G.sail.starP, 'a shooting star crosses the sky, once');
 let w = 0; while ((G.state === 'sail' || G.fade) && w < 120 * 15) { G.step(1); w++; }
 ok(G.state === 'play' && G.sailed, 'arrived in Rönninge');
 ok(G.players.every(p => Math.abs(p.x - G.arrive().wx) < 80), 'both players on the Rönninge jetty');
-ok(G.lilStar && !G.lilStar.hidden, 'the star follows them on land');
 
 // walk to the crate in the back garden
 const cr = G.crate;
-r = runRight(cr.x - 40, 60, 'to the crate');
-ok(G.players.every(p => p.x > cr.x - 60), `walked from the jetty to the back garden (${r.t.toFixed(0)}s)`);
-ok([...r.captions].some(c => /Rönninge/.test(c)), 'caption: Rönninge');
+const tw = runRight(cr.x - 40, 60);
+ok(G.players.every(p => p.x > cr.x - 60), `walked from the jetty to the back garden (${tw.toFixed(0)}s)`);
+ok([...allCaptions].some(c => /Rönninge/.test(c)), 'caption: Rönninge');
 G.step(60);
 G.crateHit(0); G.crateHit(1);
 ok(cr.state === 'drumroll', 'both bump the crate: drumroll');
-G.step(120 * 2);
-ok(G.lilStar.hidden, 'the star flies into the crate');
-G.step(120 * 2.5);
+G.step(120 * 4.5);
 ok(cr.state === 'open' && G.revealT > 0, 'crate bursts');
 G.step(120 * 4);
 const [a, b] = G.players, gap = (b.x + b.w / 2) - (a.x + a.w / 2);
-ok(Math.abs(Math.abs(gap) - 22) < 3, `they walk together for the hug (gap ${gap.toFixed(0)}px)`);
-ok(!G.lilStar.hidden, 'the star comes back to float above them');
+ok(Math.abs(Math.abs(gap) - 14) < 3, `they walk together for the hug (gap ${gap.toFixed(0)}px)`);
+ok(a.hugging && b.hugging, 'and hug');
 G.step(120 * 6);
 ok(G.palT === 1, 'world fully in the reveal colours');
 
 // ------------------------------------------------- level sanity
 E = makeEnv({ 'bigReveal.choice': 'A' }); E.G.start();
 const T0 = E.G.tile;
-ok(E.G.groundTop(88) === 9 * T, 'bonus ledge at row 9 (needs stacking)');
-ok(E.G.groundTop(87) === 14 * T && E.G.groundTop(93) === 14 * T, 'nothing to climb next to the ledge');
+ok(E.G.groundTop(88) === 9 * T && E.G.groundTop(121) === 9 * T, 'wall and ledge tops at row 9 (need stacking)');
+ok(E.G.groundTop(87) === 14 * T && E.G.groundTop(119) === 14 * T && E.G.groundTop(123) === 14 * T, 'nothing to climb next to them');
 let gapW = 0; for (let x = 147; x < 164; x++) if (!E.G.solid(T0(x, 14))) gapW++;
 ok(gapW >= 15, `the sea is too wide to jump (${gapW} tiles)`);
 

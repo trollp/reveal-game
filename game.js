@@ -110,9 +110,10 @@ function playMusic(src) {
 
 // --------------------------------------------------------------- sprites
 const sprites = C.players.map(p => {
-  const s = { base: new Image(), A: null, B: null, ok: false };
+  const s = { base: new Image(), A: null, B: null, hug: null, ok: false };
   s.base.onload = () => s.ok = true;
   s.base.src = p.sprite;
+  const hug = new Image(); hug.onload = () => s.hug = hug; hug.src = p.sprite.replace(/\.png$/i, '_hug.png');
   for (const k of ['A', 'B']) {
     const im = new Image();
     im.onload = () => s[k] = im;
@@ -209,7 +210,40 @@ function buildWorld() {
 }
 const tile = (tx, ty) => (tx < 0 || tx >= GW) ? 'S' : (ty < 0 || ty >= GH) ? '.' : grid[ty][tx];
 const SOLID = new Set(['#', 'B', '?', 'S', 'U', 'c', '=']);
-const solid = c => SOLID.has(c);
+// Plates and gates (teamwork): q/Q and r/R - the gate is open while anyone
+// stands on one of its plates; v/V - the gate unlocks for good once ALL v
+// plates are pressed at the same time.
+const GATE_OF = { q: 'Q', r: 'R', v: 'V' }, GATE_COL = { Q: '#ff9f43', R: '#1dd1a1', V: '#b06cf0' };
+const gateOpen = { Q: false, R: false, V: false }, gateAnim = { Q: 0, R: 0, V: 0 };
+let pressedPlates = new Set();
+const solid = c => SOLID.has(c) || (c in gateOpen && !gateOpen[c]);
+function updateGates(dt) {
+  pressedPlates = new Set();
+  const held = { Q: false, R: false, V: false }, vCount = { pressed: 0, total: 0 };
+  for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) if (grid[y][x] === 'v') vCount.total++;
+  for (const p of players) {
+    if (!p.ground) continue;
+    const ty = Math.floor((p.y + p.h - 1) / T);
+    for (const fx of [p.x + 3, p.x + p.w - 3]) {
+      const tx = Math.floor(fx / T), c = tile(tx, ty);
+      if (GATE_OF[c] && !pressedPlates.has(tx + ',' + ty)) {
+        pressedPlates.add(tx + ',' + ty);
+        held[GATE_OF[c]] = true;
+        if (c === 'v') vCount.pressed++;
+      }
+    }
+  }
+  for (const g of ['Q', 'R']) {
+    // never close a gate on top of someone
+    const inside = players.some(p => { for (let ty = Math.floor(p.y / T); ty <= Math.floor((p.y + p.h - 1) / T); ty++) for (let tx = Math.floor(p.x / T); tx <= Math.floor((p.x + p.w - 1) / T); tx++) if (tile(tx, ty) === g) return true; return false; });
+    const open = held[g] || (gateOpen[g] && inside);
+    if (open !== gateOpen[g]) tone(open ? 520 : 300, 0.12, 'triangle', 0.06, open ? 780 : 200);
+    gateOpen[g] = open;
+  }
+  if (!gateOpen.V && vCount.total && vCount.pressed >= vCount.total) { gateOpen.V = true; SFX.fanfare(); }
+  for (const g in gateAnim) gateAnim[g] = clamp(gateAnim[g] + (gateOpen[g] ? 3 : -3) * dt, 0, 1);
+}
+function resetGates() { for (const g in gateOpen) { gateOpen[g] = false; gateAnim[g] = 0; } pressedPlates = new Set(); }
 
 // --------------------------------------------------------------- physics
 const GRAV = 2200, MAXFALL = 900;
@@ -265,7 +299,7 @@ function respawn(p, x, y) {
 function cutsceneTarget(p) {
   if (!crate || !(crate.state === 'drumroll' || (revealT >= 0 && revealT < HUG_END))) return null;
   const cx = crate.x + crate.w / 2, side = p.i === crate.leftIdx ? -1 : 1;
-  return cx + side * (revealT >= HUG_AT ? 11 : 34);
+  return cx + side * (revealT >= HUG_AT ? 7 : 34);
 }
 function updatePlayer(p, dt) {
   const I = inp[p.i];
@@ -276,7 +310,8 @@ function updatePlayer(p, dt) {
     const d = target - (p.x + p.w / 2);
     if (Math.abs(d) > 5) dir = Math.sign(d);
     else { p.vx = 0; p.x += d * 0.15; p.face = p.i === crate.leftIdx ? 1 : -1; }   // ease onto the mark
-  }
+    p.hugging = revealT >= HUG_AT && Math.abs(d) <= 5;
+  } else p.hugging = false;
   const MAX = 210, ACC = p.ground ? 1900 : 1300, FR = 2100;
   if (dir) { p.vx += dir * ACC * dt; p.face = dir; if (Math.sign(p.vx) !== dir) p.vx += dir * FR * dt * 0.6; }
   else { const f = (p.ground ? FR : 500) * dt; p.vx = Math.abs(p.vx) <= f ? 0 : p.vx - Math.sign(p.vx) * f; }
@@ -285,7 +320,8 @@ function updatePlayer(p, dt) {
   p.coyote = p.ground ? 0.1 : p.coyote - dt;
   p.buffer = (I.jumpP && !frozen) ? 0.13 : p.buffer - dt;
   if (p.buffer > 0 && p.coyote > 0) {
-    p.vy = -760; p.buffer = 0; p.coyote = 0; p.ground = false; SFX.jump();
+    p.vy = p.onPlayer ? -880 : -760;   // jumping off your partner's head gives a boost
+    p.buffer = 0; p.coyote = 0; p.ground = false; SFX.jump();
   }
   const g = (p.vy < 0 && !I.jump) ? GRAV * 2.3 : GRAV;
   p.vy = Math.min(p.vy + g * dt, MAXFALL);
@@ -307,7 +343,11 @@ function updatePlayer(p, dt) {
   const wty = Math.floor((p.y + p.h) / T), inW = tile(Math.floor((p.x + p.w / 2) / T), wty) === 'W';
   if (inW && !p.inWater) splash(p.x + p.w / 2, wty * T + 6);
   p.inWater = inW;
-  if (p.y > GH * T + 80) respawn(p, p.safe.x, p.safe.y - 8);
+  if (p.y > GH * T + 80) {
+    const o = players[1 - p.i];
+    if (Math.abs(p.safe.x - o.x) < MAX_APART - 40) respawn(p, p.safe.x, p.safe.y - 8);
+    else respawn(p, o.x + (o.face > 0 ? -28 : 28), o.y - 60);   // safe spot too far back: pop up by the partner
+  }
 
   p.anim += Math.abs(p.vx) * dt * 0.05;
   p.blink = Math.max(0, p.blink - dt);
@@ -366,6 +406,9 @@ function updateEnemy(e, dt) {
     const fx = e.vx > 0 ? e.x + e.w + 2 : e.x - 2;
     const below = tile(Math.floor(fx / T), Math.floor((e.y + e.h + 4) / T));
     if (!solid(below) && below !== '-') e.vx = -e.vx;
+    // and never wander into a teamwork puzzle
+    const ahead = tile(Math.floor(fx / T), Math.floor((e.y + e.h - 4) / T));
+    if ('qrvQRV'.includes(ahead)) e.vx = -e.vx;
   }
   if (e.y > GH * T + 100) { e.dead = true; }
   // players
@@ -477,22 +520,20 @@ function updateCamera(dt, snap) {
     const [a, b] = players;
     const ca = a.x + a.w / 2, cb = b.x + b.w / 2;
     tx = (ca + cb) / 2 - VW / 2;
-    if (Math.abs(ca - cb) > VW - 160) tx = Math.max(ca, cb) - VW * 0.62;
     const top = Math.min(a.y, b.y);
     ty = Math.min(ty, top - 90);
   }
   tx = clamp(tx, 0, Math.max(0, GW * T - VW)); ty = clamp(ty, 0, baseCamY());
   const k = snap ? 1 : 1 - Math.pow(0.002, dt);
   cam.x = lerp(cam.x, tx, k); cam.y = lerp(cam.y, ty, k * 0.6);
-  // keep stragglers with the group
-  for (const p of players) {
-    const off = p.x + p.w < cam.x - 4 || p.x > cam.x + VW + 4;
-    p.offT = off ? p.offT + dt : 0;
-    if (p.offT > 0.5) {
-      const o = players[1 - p.i];
-      respawn(p, o.x + (o.face > 0 ? -28 : 28), o.y - 60); p.offT = 0;
-    }
-  }
+}
+// Neither player can get more than a screen ahead of the other, so every
+// teamwork obstacle really needs both of them.
+const MAX_APART = VW - 90;
+function keepTogether() {
+  const [a, b] = players;
+  const lead = a.x > b.x ? a : b, back = lead === a ? b : a;
+  if (lead.x - back.x > MAX_APART) { lead.x = back.x + MAX_APART; if (lead.vx > 0) lead.vx = 0; }
 }
 
 // ----------------------------------------------------------------- states
@@ -541,6 +582,8 @@ function update(dt) {
     playT += dt;
     for (const p of players) updatePlayer(p, dt);
     playerStacking();
+    keepTogether();
+    updateGates(dt);
     for (const e of enemies) updateEnemy(e, dt);
     enemies = enemies.filter(e => !e.dead);
     for (const k of coins) if (!k.got) for (const p of players)
@@ -588,7 +631,7 @@ function update(dt) {
 // "x" is a tile column; things stand on the first solid surface there.
 const PROPS_SRC = window.PROPS || [];
 let props = [], captions = [], capQueue = [], capCur = null;
-let sailed = false, board = null, arrive = null, lilStar = null, fade = null;
+let sailed = false, board = null, arrive = null, fade = null;
 const npcImgs = {};
 function groundTop(tx) {
   for (let ty = 0; ty < GH; ty++) { const c = tile(tx, ty); if (solid(c) && c !== 'c') return ty * T; }
@@ -606,7 +649,7 @@ function buildStory() {
     props.push(p);
   }
 }
-function resetStory() { sailed = false; lilStar = null; fade = null; sail = null; capQueue = []; capCur = null; }
+function resetStory() { sailed = false; fade = null; sail = null; capQueue = []; capCur = null; resetGates(); }
 
 // ---- captions: a banner near the top, one at a time
 function showCard(text, sub) { capQueue = []; capCur = { text, sub, t: 0 }; }
@@ -659,7 +702,6 @@ function updateStory(dt) {
     SFX.lamp();
     startFade(startSail, 'Cast off!', null, 1.3);
   }
-  updateStar(dt);
 }
 function arriveRonninge() {
   sailed = true; sail = null; state = 'play'; playT = 2;
@@ -668,26 +710,10 @@ function arriveRonninge() {
     p.x = ax + 4 + i * 30; p.y = gy - p.h - 1; p.vx = p.vy = 0; p.face = 1; p.offT = 0;
     p.safe = { x: p.x, y: p.y };
   });
-  lilStar = { x: ax + 30, y: gy - 120, hidden: false };
   updateCamera(0, true);
 }
 
-// ---- the little star that joined them at Ekholmen
-function updateStar(dt) {
-  const s = lilStar; if (!s) return;
-  const [a, b] = players;
-  let tx = (a.x + b.x + a.w) / 2, ty = Math.min(a.y, b.y) - 56 + Math.sin(time * 2) * 5, k = 2.2;
-  if (crate && crate.state === 'drumroll') {
-    tx = crate.x + crate.w / 2; ty = crate.y + crate.h / 2; k = 3;
-    if (crate.t > 1.2 && !s.hidden) { s.hidden = true; tone(1568, 0.5, 'triangle', 0.05); tone(2093, 0.6, 'triangle', 0.035, null, 0.08); sparkle(s.x, s.y); }
-  } else if (revealT >= 0) {
-    // it comes back to float above the two of them during the hug
-    if (revealT >= HUG_AT + 0.6) s.hidden = false;
-    ty = Math.min(a.y, b.y) - 44 + Math.sin(time * 2) * 3;
-  }
-  s.x += (tx - s.x) * Math.min(1, dt * k); s.y += (ty - s.y) * Math.min(1, dt * k);
-  if (!s.hidden && Math.random() < dt * 6) particles.push({ x: s.x + rnd(-4, 4), y: s.y + rnd(-4, 4), vx: rnd(-10, 10), vy: rnd(10, 30), g: 0, life: 0.6, size: 2, spark: '#fff6c8', rot: 0, vr: 0 });
-}
+// ---- a star shape with a soft glow
 function drawStar(sx, sy, r) {
   const tw = 1 + Math.sin(time * 7) * 0.12;
   ctx.fillStyle = 'rgba(255,226,120,0.28)'; ctx.beginPath(); ctx.arc(sx, sy, r * 2.4 * tw, 0, 7); ctx.fill();
@@ -862,8 +888,6 @@ function drawNpc(x, gy, p) {
     ctx.drawImage(im, f * fw, 0, fw, im.naturalHeight, -16, -48, 32, 48);
     ctx.restore();
   }
-  const near = players.some(q => Math.abs(q.x - p.wx) < 360);
-  if (near && p.name) smallText(p.name, x, gy - 56, 12, '#fff', 'center');
 }
 function drawBoatSide(x, wl) {       // "Courage": white hull, red bottom
   const y = wl + Math.sin(time * 1.5) * 1.5;
@@ -1021,18 +1045,11 @@ function updateSail(dt) {
         for (let i = 0; i < 16; i++) s.fx.push({ x: gx, y: gy + rnd(-60, 60), vx: rnd(-80, 80), vy: rnd(-80, 80), life: 0.7, col: '#ffe14a' });
       }
     }
-    if (Math.hypot(s.x - GOAL.x, s.y - GOAL.y) < 85) { s.phase = 'anchor'; s.at = 0; showCard('Ekholmen', 'your favourite island'); SFX.lamp(); }
+    if (Math.hypot(s.x - GOAL.x, s.y - GOAL.y) < 85) { s.phase = 'anchor'; s.at = 0; SFX.lamp(); }
   } else {
-    if (s.at > 2.8 && !s.starP) s.starP = { x0: s.cam.x + VW * 0.72, y0: s.cam.y + 40, t: 0, landed: false };
-    if (s.starP) {
-      const p = s.starP; p.t += dt;
-      if (p.t > 3.2 && !p.landed) {
-        p.landed = true;
-        tone(1568, 0.6, 'triangle', 0.05); tone(2093, 0.8, 'triangle', 0.04, null, 0.12); tone(2637, 1.0, 'triangle', 0.03, null, 0.24);
-        for (let i = 0; i < 14; i++) s.fx.push({ x: s.x, y: s.y, vx: rnd(-60, 60), vy: rnd(-60, 60), life: 0.8, col: '#fff6c8' });
-      }
-    }
-    if (s.at > 8.6 && !fade) startFade(arriveRonninge, '…and some time later,', 'you found a home of your own.', 2.4);
+    if (s.at > 1.6 && !s.starP) s.starP = { x0: s.cam.x + VW * rnd(0.55, 0.8), y0: s.cam.y + rnd(30, 70), t: 0 };
+    if (s.starP) s.starP.t += dt;
+    if (s.at > 4.6 && !fade) startFade(arriveRonninge, '…and some time later,', 'you found a home of your own.', 2.4);
   }
   // wake, wind streaks, effects
   s.wakeT -= dt;
@@ -1105,18 +1122,13 @@ function drawSail() {
   buoy(GOAL.x, GOAL.y, '#d6342c');
   drawBoatTop(s.x - cx, s.y - cy, s);
   for (const f of s.fx) { ctx.globalAlpha = Math.min(1, f.life * 2); ctx.fillStyle = f.col; ctx.fillRect(f.x - cx - 2, f.y - cy - 2, 4, 4); ctx.globalAlpha = 1; }
-  if (s.phase === 'anchor') {          // dusk
-    const a = Math.min(1, s.at / 3);
-    const d = ctx.createLinearGradient(0, 0, 0, VH);
-    d.addColorStop(0, `rgba(255,140,90,${0.35 * a})`); d.addColorStop(1, `rgba(80,45,130,${0.5 * a})`);
-    ctx.fillStyle = d; ctx.fillRect(0, 0, VW, VH);
-    if (s.starP) {
-      const p = s.starP, t = p.t;
-      let x, y;
-      if (t < 1.4) { x = p.x0; y = p.y0 + t * 10; }
-      else { const u = Math.min(1, (t - 1.4) / 1.8), e = u * u * (3 - 2 * u); x = lerp(p.x0, s.x, e); y = lerp(p.y0 + 14, s.y, e) - Math.sin(e * Math.PI) * 70; }
-      drawStar(x - cx, y - cy, 6 * Math.min(1, t / 0.6));
-    }
+  if (s.starP && s.starP.t < 0.9) {      // a shooting star, there and gone
+    const p = s.starP, u = p.t / 0.9, x = p.x0 - cx - u * 220, y = p.y0 - cy + u * 90;
+    ctx.globalAlpha = Math.sin(u * Math.PI);
+    const tr = ctx.createLinearGradient(x, y, x + 60, y - 25); tr.addColorStop(0, 'rgba(255,250,220,0.9)'); tr.addColorStop(1, 'rgba(255,250,220,0)');
+    ctx.strokeStyle = tr; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 60, y - 25); ctx.stroke();
+    ctx.fillStyle = '#fffbe6'; ctx.beginPath(); ctx.arc(x, y, 2.5, 0, 7); ctx.fill();
+    ctx.globalAlpha = 1;
   }
   drawSailHUD();
 }
@@ -1287,6 +1299,33 @@ function drawSky() {
   ctx.beginPath(); ctx.moveTo(0, VH);
   for (let x = 0; x <= VW; x += 8) { const wx = x + cam.x * 0.5; ctx.lineTo(x, groundY - 10 - Math.max(0, Math.sin(wx / 110)) * 55); }
   ctx.lineTo(VW, VH); ctx.fill();
+  for (const p of props) if (p.type === 'lake') drawLake(p, groundY);
+}
+// The lake by Liljeholmen: open water behind the houses, the far shore with
+// its buildings, a couple of boats.
+function drawLake(p, groundY) {
+  const f = 0.75, x0 = par(p.wx, f), x1 = par((p.x1 || p.x + 50) * T, f);
+  if (x1 < -50 || x0 > VW + 50) return;
+  const top = groundY - 40;
+  ctx.fillStyle = P.hillFar;                                    // far shore
+  ctx.fillRect(x0 + 30, top - 10, x1 - x0 - 60, 12);
+  ctx.fillStyle = 'rgba(70,80,110,0.35)';
+  for (let i = 0; x0 + 40 + i * 26 < x1 - 50; i++) { const h = 10 + hash(i, 21) * 22; ctx.fillRect(x0 + 40 + i * 26, top - 10 - h, 18, h); }
+  const g = ctx.createLinearGradient(0, top, 0, groundY);
+  g.addColorStop(0, P.waterLight); g.addColorStop(0.35, P.water); g.addColorStop(1, P.waterDark);
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.moveTo(x0, groundY); ctx.quadraticCurveTo(x0 + 20, top, x0 + 60, top); ctx.lineTo(x1 - 60, top);
+  ctx.quadraticCurveTo(x1 - 20, top, x1, groundY); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(255,255,255,0.45)';                      // ripples
+  for (let i = 0; i < 26; i++) {
+    const rx = x0 + 60 + hash(i, 4) * (x1 - x0 - 120), ry = top + 6 + hash(i, 8) * 30;
+    ctx.fillRect(rx + Math.sin(time * 1.4 + i) * 4, ry, 6 + hash(i, 2) * 8, 1);
+  }
+  for (let k = 0; k < 2; k++) {                                   // small sailboats far out
+    const bx = x0 + 80 + ((time * (6 + k * 3) + k * 210) % Math.max(1, x1 - x0 - 160)), by = top + 8 + k * 12;
+    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(bx, by - 14); ctx.lineTo(bx, by - 1); ctx.lineTo(bx + 9, by - 1); ctx.fill();
+    ctx.fillStyle = '#c0392b'; ctx.fillRect(bx - 4, by, 16, 3);
+  }
 }
 function drawCloud(x, y, s) {
   ctx.fillStyle = P.cloudShade;
@@ -1354,6 +1393,25 @@ function drawTile(c, x, y, tx, ty) {
       ctx.fillStyle = P.woodDark; ctx.fillRect(x + 4, y + 8, 5, T - 8); ctx.fillRect(x + 23, y + 8, 5, T - 8);
       ctx.fillStyle = P.wood; ctx.fillRect(x, y, T, 8);
       ctx.fillStyle = P.woodDark; ctx.fillRect(x, y + 8, T, 2); ctx.fillRect(x + 15, y, 1, 8);
+      break;
+    }
+    case 'q': case 'r': case 'v': {           // pressure plate
+      const on = pressedPlates.has(tx + ',' + ty), col = GATE_COL[GATE_OF[c]];
+      ctx.fillStyle = '#4a4f57'; ctx.fillRect(x + 3, y + T - 5, T - 6, 5);
+      ctx.fillStyle = col; ctx.fillRect(x + 7, y + T - (on ? 7 : 10), T - 14, on ? 2 : 5);
+      if (on) { ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(x + 5, y + T - 9, T - 10, 2); }
+      break;
+    }
+    case 'Q': case 'R': case 'V': {           // gate: bars slide down into the ground when open
+      const o = gateAnim[c], bottom = tile(tx, ty + 1) !== c;
+      ctx.fillStyle = '#3b3f47'; ctx.fillRect(x + 2, y, 4, T); ctx.fillRect(x + T - 6, y, 4, T);
+      const hgt = T * (1 - o);
+      if (hgt > 0) {
+        ctx.fillStyle = '#6c727d';
+        for (let i = 0; i < 4; i++) ctx.fillRect(x + 8 + i * 5, y + T - hgt, 3, hgt);
+        ctx.fillStyle = GATE_COL[c]; ctx.fillRect(x + 6, y + T - hgt + 12, T - 12, 3);
+      }
+      if (bottom) { ctx.fillStyle = gateOpen[c] ? GATE_COL[c] : '#2a2d33'; ctx.beginPath(); ctx.arc(x + T / 2, y + T - 3, 4, 0, 7); ctx.fill(); }
       break;
     }
     case '-': {
@@ -1449,7 +1507,9 @@ function drawPlayer(p) {
   const x = Math.round(p.x + p.w / 2 - cam.x), y = Math.round(p.y + p.h - cam.y);
   // shadow marker for player number at the start
   ctx.save(); ctx.translate(x, y); if (p.face < 0) ctx.scale(-1, 1);
-  if (S.ok) {
+  if (S.ok && p.hugging && S.hug) {
+    ctx.drawImage(S.hug, -w / 2, -h, w, h);
+  } else if (S.ok) {
     const fw = S.base.width / 6, fh = S.base.height;
     const variant = revealT >= 0 ? S[palTo] : null;
     const t = palT;
@@ -1669,7 +1729,6 @@ function draw() {
     drawCrate();
     for (const e of enemies) drawEnemy(e);
     for (const p of players) drawPlayer(p);
-    if (lilStar && !lilStar.hidden) drawStar(lilStar.x - cam.x, lilStar.y - cam.y, 7);
     drawParticles();
   }
   ctx.restore();
@@ -1701,7 +1760,7 @@ window.__G = {
   get state() { return state; }, get players() { return players; }, get crate() { return crate; }, get cam() { return cam; },
   get revealT() { return revealT; }, setReveal, start: startGame, step: n => { for (let i = 0; i < n; i++) update(STEP); draw(); },
   crateHit: i => crateHit(players[i]), keys, tile, solid,
-  get sail() { return sail; }, get sailed() { return sailed; }, get lilStar() { return lilStar; }, get fade() { return fade; },
+  get sail() { return sail; }, get sailed() { return sailed; }, gateOpen, keepTogether, get fade() { return fade; },
   get caption() { return capCur; }, GATES, GOAL, SEA, ISLES, windAt, angDiff, board: () => board, arrive: () => arrive, groundTop, get score() { return score; }, get palT() { return palT; },
 };
 })();

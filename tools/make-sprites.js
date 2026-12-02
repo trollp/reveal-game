@@ -62,6 +62,8 @@ const POSES = [
   { back: { k: [13, 40], f: [11, 46] }, front: { k: [20, 36], f: [19, 42] }, arm: 'jump', bob: -1 },  // jump
   { back: { k: [14, 39], f: [13, 46] }, front: { k: [17, 39], f: [18, 46] }, arm: 'cheer', bob: 0 },  // celebrate
 ];
+// The hug after the reveal: arms around the other person, eyes closed, leaning in.
+const HUG_POSE = { back: { k: [14, 39], f: [13, 46] }, front: { k: [17, 39], f: [18, 46] }, arm: 'hug', bob: 0, closedEyes: true };
 
 const rgba = c => { c = c.replace('#', ''); return [0, 2, 4].map(i => parseInt(c.substr(i, 2), 16)).concat(255); };
 
@@ -87,8 +89,9 @@ function drawFrame(sheet, f, s, pose) {
   const arms = {                          // hand position for front / back arm
     down: [[16, sh + 11], [15, sh + 11]], back: [[12, sh + 10], [20, sh + 9]], fwd: [[21, sh + 9], [12, sh + 10]],
     jump: [[25, sh - 4], [11, sh + 7]], cheer: [[25, sh - 8], [8, sh - 8]],
+    hug: [[29, sh + 6], [27, sh + 2]],
   }[pose.arm];
-  const raised = pose.arm === 'jump' || pose.arm === 'cheer';
+  const raised = pose.arm === 'jump' || pose.arm === 'cheer' || pose.arm === 'hug';
   const shF = raised ? [20, sh + 1] : [16, sh + 2], shB = raised ? [12, sh + 1] : [16, sh + 2];   // raised arms go out beside the head
   const longHair = s.hairStyle === 'long';
 
@@ -139,8 +142,8 @@ function drawFrame(sheet, f, s, pose) {
     rect(14, hy + 11, 8, 2, s.fullBeard);
   }
   // eyes, brows, smile
-  rect(18, hy + 5, 1, 2, '#2a1a12');
-  if (s.eye) px(18, hy + 5, s.eye);
+  if (pose.closedEyes) rect(17, hy + 6, 3, 1, '#2a1a12');   // happy closed eyes
+  else { rect(18, hy + 5, 1, 2, '#2a1a12'); if (s.eye) px(18, hy + 5, s.eye); }
   rect(17, hy + 3, s.hairStyle === 'quiff' || s.fullBeard ? 4 : 3, 1, s.brow);
   if (s.smile === 'closed') { const m = s.fullBeard ? '#8a5a48' : '#7a3b2e'; px(17, hy + 9, m); rect(18, hy + 10, 3, 1, m); }
   else {
@@ -225,6 +228,12 @@ for (const [name, spec] of Object.entries(CHARACTERS)) {
   const sheet = { w: FW * NF, h: FH, buf: Buffer.alloc(FW * NF * FH * 4) };
   POSES.forEach((pose, f) => drawFrame(sheet, f, spec, pose));
   fs.writeFileSync(path.join(root, 'assets', name + '.png'), png(sheet));
+  if (name.startsWith('player')) {
+    const hug = { w: FW, h: FH, buf: Buffer.alloc(FW * FH * 4) };
+    drawFrame(hug, 0, spec, HUG_POSE);
+    fs.writeFileSync(path.join(root, 'assets', name + '_hug.png'), png(hug));
+    if (previewDir) fs.writeFileSync(path.join(previewDir, name + '_hug_x6.png'), png(scaled(hug, 6, '#a9c6ff')));
+  }
   if (previewDir) fs.writeFileSync(path.join(previewDir, name + '_x6.png'), png(scaled(sheet, 6, '#a9c6ff')));
   console.log('wrote assets/' + name + '.png');
 }
