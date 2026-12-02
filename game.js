@@ -1027,10 +1027,9 @@ function drawBoatSide(x, wl) {       // "Courage": white hull, red bottom
   ctx.save();
   ctx.beginPath(); ctx.moveTo(x + 4, y - 26); ctx.lineTo(x + 206, y - 32); ctx.lineTo(x + 182, y + 4); ctx.lineTo(x + 22, y + 6); ctx.closePath();
   ctx.fillStyle = '#f7f7f5'; ctx.fill(); ctx.clip();
-  ctx.fillStyle = '#c0392b'; ctx.fillRect(x, y - 3, 220, 20);
-  ctx.fillStyle = '#1f3b6e'; ctx.fillRect(x, y - 7, 220, 2);
+  ctx.fillStyle = '#c0392b'; ctx.fillRect(x, y - 14, 220, 30);   // red bottom, showing above the waterline
   ctx.restore();
-  ctx.fillStyle = '#1f3b6e'; ctx.font = 'italic 900 12px "Arial Black", sans-serif'; ctx.fillText('COURAGE', x + 26, y - 12);
+  ctx.fillStyle = '#c0392b'; ctx.font = 'italic 900 11px "Arial Black", sans-serif'; ctx.fillText('COURAGE', x + 28, y - 16);
   ctx.fillStyle = '#f2f2ef'; ctx.fillRect(x + 64, y - 40, 62, 13);                  // cabin
   ctx.fillStyle = '#5d7286'; for (let i = 0; i < 3; i++) ctx.fillRect(x + 72 + i * 18, y - 37, 10, 6);
   ctx.fillStyle = '#cfd4d8'; ctx.fillRect(x + 104, y - 300, 3, 270);                 // mast
