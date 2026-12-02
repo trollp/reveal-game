@@ -2,24 +2,28 @@
 //  GAME SETTINGS  –  safe to edit in Notepad
 // =====================================================================
 window.CONFIG = {
-  title: "THE BIG REVEAL",
-  subtitle: "Two players. One crate. One answer.",
+  title: "BOTOND & NIKA",
+  subtitle: "A little adventure before the big one.",
 
-  // Text shown when the crate opens
+  // Text shown when the crate opens (A = pink outcome, B = blue outcome)
   revealText: {
-    A: "PINK!",
-    B: "BLUE!",
+    A: "IT'S A GIRL!",
+    B: "IT'S A BOY!",
   },
+  // Appears under the big text a moment later
   revealSubText: {
-    A: "",
-    B: "",
+    A: "Congratulations, Botond & Nika!",
+    B: "Congratulations, Botond & Nika!",
   },
+  // Banner that fades in at the bottom once the celebration has settled
+  endText: "Welcome to the world, little one!",
 
   // Character image files (in the assets folder). Optional colour variants
   // shown after the reveal: assets/player1_A.png, assets/player1_B.png etc.
+  // "name" is shown above their head and in the hints.
   players: [
-    { name: "Player 1", sprite: "assets/player1.png" },
-    { name: "Player 2", sprite: "assets/player2.png" },
+    { name: "Botond", sprite: "assets/player1.png" },
+    { name: "Nika", sprite: "assets/player2.png" },
   ],
 
   // How the crate opens:

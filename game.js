@@ -84,8 +84,13 @@ const SFX = {
   push: () => tone(180, 0.08, 'triangle', 0.08, 140),
   poof: () => noise(0.25, 0.08, 0, false, 900),
   lamp: () => { tone(660, 0.1, 'square', 0.05); tone(880, 0.25, 'square', 0.05, null, 0.1); },
-  drumroll: () => {
-    for (let i = 0; i < 40; i++) noise(0.05, 0.03 + i * 0.004, i * 0.065, false, 1200);
+  drumroll: (dur = 2.6) => {
+    const n = Math.floor(dur / 0.065);
+    for (let i = 0; i < n; i++) noise(0.05, 0.03 + (i / n) * 0.17, i * 0.065, false, 1200);
+  },
+  tick: () => tone(880, 0.12, 'square', 0.06, 660),
+  lullaby: () => {   // "Twinkle, twinkle" opening, soft
+    [523, 523, 784, 784, 880, 880, 784].forEach((f, i) => tone(f, i === 6 ? 1.0 : 0.38, 'triangle', 0.07, null, i * 0.34));
   },
   burst: () => { noise(0.9, 0.35, 0, false, 900); tone(90, 0.8, 'sine', 0.3, 40); },
   fanfare: () => {
@@ -167,7 +172,13 @@ function pollInput() {
 let mapRows = [];                 // editable source map (array of strings)
 let grid = [];                    // live tiles (array of char arrays)
 let GW = 0, GH = 0;
-let coins = [], enemies = [], particles = [], confetti = [], bumps = [];
+let coins = [], enemies = [], particles = [], confetti = [], bumps = [], balloons = [];
+const NAMES = C.players.map((p, i) => p.name || 'Player ' + (i + 1));
+// finale timing (seconds)
+const DRUM = 3.6;      // drumroll / 3-2-1 length
+const HUG_AT = 3.6;    // after the burst: the two walk together
+const END_AT = 6;      // end banner fades in
+const HUG_END = 10;    // players get control back
 let crate = null, spawns = [];
 let score = 0;
 function parseLevel(text) {
@@ -180,7 +191,7 @@ function parseLevel(text) {
 function buildWorld() {
   GH = mapRows.length; GW = mapRows[0].length;
   grid = mapRows.map(r => r.split(''));
-  coins = []; enemies = []; particles = []; confetti = []; bumps = []; crate = null; spawns = [];
+  coins = []; enemies = []; particles = []; confetti = []; bumps = []; balloons = []; crate = null; spawns = [];
   for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) {
     const c = grid[y][x];
     if (c === 'o') { coins.push({ x: x * T + 8, y: y * T + 4, w: 16, h: 24, got: false }); grid[y][x] = '.'; }
@@ -248,10 +259,23 @@ function respawn(p, x, y) {
   puff(p.x + p.w / 2, p.y + p.h / 2); SFX.poof();
 }
 
+// During the finale the game walks the characters: either side of the crate
+// for the countdown, then together for a hug. Returns a target centre x or null.
+function cutsceneTarget(p) {
+  if (!crate || !(crate.state === 'drumroll' || (revealT >= 0 && revealT < HUG_END))) return null;
+  const cx = crate.x + crate.w / 2, side = p.i === crate.leftIdx ? -1 : 1;
+  return cx + side * (revealT >= HUG_AT ? 11 : 34);
+}
 function updatePlayer(p, dt) {
   const I = inp[p.i];
-  const frozen = crate && crate.state === 'drumroll';
-  const dir = frozen ? 0 : (I.right ? 1 : 0) - (I.left ? 1 : 0);
+  const target = cutsceneTarget(p);
+  const frozen = target !== null;
+  let dir = frozen ? 0 : (I.right ? 1 : 0) - (I.left ? 1 : 0);
+  if (frozen) {
+    const d = target - (p.x + p.w / 2);
+    if (Math.abs(d) > 5) dir = Math.sign(d);
+    else { p.vx = 0; p.x += d * 0.15; p.face = p.i === crate.leftIdx ? 1 : -1; }   // ease onto the mark
+  }
   const MAX = 210, ACC = p.ground ? 1900 : 1300, FR = 2100;
   if (dir) { p.vx += dir * ACC * dt; p.face = dir; if (Math.sign(p.vx) !== dir) p.vx += dir * FR * dt * 0.6; }
   else { const f = (p.ground ? FR : 500) * dt; p.vx = Math.abs(p.vx) <= f ? 0 : p.vx - Math.sign(p.vx) * f; }
@@ -377,8 +401,10 @@ function setReveal(v) {
 }
 let revealT = -1;                // time since crate burst
 function startReveal() {
-  crate.state = 'drumroll'; crate.t = 0;
-  SFX.drumroll();
+  crate.state = 'drumroll'; crate.t = 0; crate.num = -1;
+  // whoever is further left takes the left side, so they never walk through each other
+  crate.leftIdx = players[0].x <= players[1].x ? 0 : 1;
+  SFX.drumroll(DRUM);
   if (musicEl) musicEl.volume = 0.15;
 }
 function burstCrate() {
@@ -389,17 +415,28 @@ function burstCrate() {
   if (C.revealMusic) setTimeout(() => playMusic(C.revealMusic), 600);
   const cx = crate.x + crate.w / 2, cy = crate.y + crate.h / 2;
   for (let i = 0; i < 12; i++) particles.push({ x: cx + rnd(-40, 40), y: cy + rnd(-20, 20), vx: rnd(-420, 420), vy: rnd(-700, -200), g: 1600, life: 2, size: rnd(10, 18), col: 'crate', rot: 0, vr: rnd(-12, 12) });
-  for (let i = 0; i < 260; i++) addConfetti(cx, cy, true);
-  flash = 1;
+  for (let i = 0; i < 320; i++) addConfetti(cx, cy, true);
+  flash = 1; shake = 0.6; heartT = 0; balloonT = 0.8;
 }
-let flash = 0, fwT = 0;
+let flash = 0, fwT = 0, shake = 0, heartT = 0, balloonT = 0;
 function addConfetti(x, y, burst) {
   const cols = PAL[palTo].confetti;
   const a = rnd(0, Math.PI * 2), sp = burst ? rnd(150, 750) : rnd(20, 60);
+  const r = Math.random();
   confetti.push({
     x, y, vx: burst ? Math.cos(a) * sp : rnd(-30, 30), vy: burst ? Math.sin(a) * sp - 350 : rnd(40, 90),
     col: cols[Math.floor(Math.random() * cols.length)], rot: rnd(0, 6), vr: rnd(-8, 8), w: rnd(4, 8), h: rnd(6, 12), life: burst ? rnd(3, 6) : 12, sway: rnd(0, 6),
+    shape: r < 0.22 ? 'heart' : r < 0.36 ? 'star' : 'rect',
   });
+}
+function addBalloon() {
+  const cols = PAL[palTo].confetti.filter(c => c.toLowerCase() !== '#ffffff');
+  balloons.push({ x: cam.x + rnd(20, VW - 20), y: cam.y + VH + 40, vy: -rnd(55, 95), r: rnd(12, 17), sway: rnd(0, 6), col: cols[Math.floor(Math.random() * cols.length)] });
+}
+function spawnHeart() {
+  const [a, b] = players;
+  const x = (a.x + a.w / 2 + b.x + b.w / 2) / 2, y = Math.min(a.y, b.y) - 16;
+  particles.push({ x: x + rnd(-6, 6), y, vx: rnd(-15, 15), vy: -70, g: 0, life: 1.6, size: rnd(9, 13), heart: true, rot: 0, vr: 0 });
 }
 function firework() {
   const x = cam.x + rnd(80, VW - 80), y = cam.y + rnd(40, 160);
@@ -422,6 +459,8 @@ function updateParticles(dt) {
     q.x += (q.vx + Math.sin(time * 3 + q.sway) * 25) * dt; q.y += q.vy * dt; q.rot += q.vr * dt; q.life -= dt;
   }
   confetti = confetti.filter(q => q.life > 0 && q.y < cam.y + VH + 40);
+  for (const b of balloons) b.y += b.vy * dt;
+  balloons = balloons.filter(b => b.y > cam.y - 90);
 }
 
 // ----------------------------------------------------------------- camera
@@ -502,13 +541,25 @@ function update(dt) {
       if (p.x < k.x + k.w && p.x + p.w > k.x && p.y < k.y + k.h && p.y + p.h > k.y) { getCoin(k); break; }
     if (crate) {
       crate.bump = Math.max(0, crate.bump - dt);
-      if (crate.state === 'drumroll') { crate.t += dt; if (crate.t > 2.7) burstCrate(); }
+      if (crate.state === 'drumroll') {
+        crate.t += dt;
+        const n = Math.min(2, Math.floor(crate.t / (DRUM / 3)));
+        if (n !== crate.num) { crate.num = n; SFX.tick(); }
+        if (crate.t > DRUM) burstCrate();
+      }
     }
     if (revealT >= 0) {
+      const prevT = revealT;
       revealT += dt; palT = Math.min(1, revealT / 2.5);
       if (Math.random() < dt * 25) addConfetti(cam.x + rnd(0, VW), cam.y - 10, false);
       fwT -= dt; if (fwT <= 0 && revealT > 1.2) { firework(); fwT = rnd(0.6, 1.4); }
+      // the hug: hearts float up while they stand together
+      const hugT = HUG_AT + 0.6;
+      if (prevT < hugT && revealT >= hugT) SFX.lullaby();
+      if (revealT >= hugT && revealT < HUG_END) { heartT -= dt; if (heartT <= 0) { spawnHeart(); heartT = 0.6; } }
+      balloonT -= dt; if (balloonT <= 0 && balloons.length < 26) { addBalloon(); balloonT = rnd(0.25, 0.7); }
     }
+    shake = Math.max(0, shake - dt);
     updateCamera(dt);
   } else if (state === 'editor') {
     updateEditor(dt);
@@ -710,12 +761,13 @@ function drawEnemy(e) {
 function drawCrate() {
   if (!crate || crate.state === 'open') return;
   let sx = 0, sy = 0;
-  if (crate.state === 'drumroll') { const k = crate.t / 2.7; sx = rnd(-1, 1) * (2 + k * 9); sy = rnd(-1, 1) * (1 + k * 5); }
+  if (crate.state === 'drumroll') { const k = crate.t / DRUM; sx = rnd(-1, 1) * (2 + k * k * 10); sy = rnd(-1, 1) * (1 + k * k * 6); }
   sy -= Math.sin(crate.bump / 0.25 * Math.PI) * 6;
   const x = Math.round(crate.x - cam.x + sx), y = Math.round(crate.y - cam.y + sy), w = crate.w, h = crate.h;
   // glow
-  const glow = 0.25 + 0.15 * Math.sin(time * 4);
-  ctx.fillStyle = `rgba(255,255,200,${glow})`; ctx.beginPath(); ctx.ellipse(x + w / 2, y + h / 2, w * 0.85, h * 0.95, 0, 0, 7); ctx.fill();
+  const k = crate.state === 'drumroll' ? crate.t / DRUM : 0;   // glow swells during the countdown
+  const glow = 0.25 + 0.15 * Math.sin(time * (4 + k * 14)) + k * 0.35;
+  ctx.fillStyle = `rgba(255,255,200,${glow})`; ctx.beginPath(); ctx.ellipse(x + w / 2, y + h / 2, w * (0.85 + k * 0.6), h * (0.95 + k * 0.8), 0, 0, 7); ctx.fill();
   ctx.fillStyle = P.crateDark; ctx.fillRect(x, y, w, h);
   ctx.fillStyle = P.crate; ctx.fillRect(x + 3, y + 3, w - 6, h - 6);
   ctx.fillStyle = P.crateDark;
@@ -770,13 +822,35 @@ function drawPlayer(p) {
   if (state === 'play' && (playT < 7 || p.blink > 0)) {
     ctx.fillStyle = p.i ? '#b48cff' : '#ffb340';
     ctx.beginPath(); ctx.moveTo(x - 7, y - 62); ctx.lineTo(x + 7, y - 62); ctx.lineTo(x, y - 54); ctx.fill();
-    ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('P' + (p.i + 1), x, y - 66); ctx.textAlign = 'left';
+    ctx.font = 'bold 13px sans-serif'; ctx.textAlign = 'center'; ctx.fillText(NAMES[p.i], x, y - 66); ctx.textAlign = 'left';
+  }
+}
+function heart(cx, cy, r) {
+  ctx.beginPath();
+  ctx.arc(cx - r / 2, cy - r / 4, r / 2, Math.PI, 0);
+  ctx.arc(cx + r / 2, cy - r / 4, r / 2, Math.PI, 0);
+  ctx.lineTo(cx, cy + r); ctx.closePath(); ctx.fill();
+}
+function drawBalloons() {
+  for (const b of balloons) {
+    const x = b.x - cam.x + Math.sin(time * 1.5 + b.sway) * 6, y = b.y - cam.y, ry = b.r * 1.2;
+    ctx.strokeStyle = 'rgba(70,70,90,0.55)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.moveTo(x, y + ry + 3); ctx.quadraticCurveTo(x + 7, y + ry + 16, x, y + ry + 32); ctx.stroke();
+    ctx.fillStyle = b.col;
+    ctx.beginPath(); ctx.ellipse(x, y, b.r, ry, 0, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(x - 3, y + ry + 4); ctx.lineTo(x + 3, y + ry + 4); ctx.lineTo(x, y + ry - 1); ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    ctx.beginPath(); ctx.ellipse(x - b.r * 0.35, y - ry * 0.4, b.r * 0.2, ry * 0.28, -0.5, 0, 7); ctx.fill();
   }
 }
 function drawParticles() {
   for (const q of particles) {
     const x = q.x - cam.x, y = q.y - cam.y;
     if (q.coin) { drawCoin(x - 8, y - 12, time * 3); continue; }
+    if (q.heart) {
+      ctx.globalAlpha = Math.min(1, q.life * 1.5); ctx.fillStyle = '#ff4d6d';
+      heart(x, y, q.size * (1 + Math.sin(time * 9) * 0.08)); ctx.globalAlpha = 1; continue;
+    }
     if (q.puff) { ctx.fillStyle = `rgba(255,255,255,${q.life * 1.6})`; ctx.beginPath(); ctx.arc(x, y, q.size * (1.4 - q.life), 0, 7); ctx.fill(); continue; }
     if (q.spark) { ctx.globalAlpha = Math.min(1, q.life * 2); ctx.fillStyle = q.spark; ctx.fillRect(x - q.size / 2, y - q.size / 2, q.size, q.size); ctx.globalAlpha = 1; continue; }
     ctx.save(); ctx.translate(x, y); ctx.rotate(q.rot);
@@ -787,14 +861,23 @@ function drawParticles() {
   for (const q of confetti) {
     ctx.save(); ctx.translate(q.x - cam.x, q.y - cam.y); ctx.rotate(q.rot);
     ctx.scale(1, Math.cos(time * 6 + q.sway));
-    ctx.fillStyle = q.col; ctx.fillRect(-q.w / 2, -q.h / 2, q.w, q.h); ctx.restore();
+    ctx.fillStyle = q.col;
+    if (q.shape === 'heart') heart(0, 0, q.w * 0.9);
+    else if (q.shape === 'star') star(0, 0, q.w);
+    else ctx.fillRect(-q.w / 2, -q.h / 2, q.w, q.h);
+    ctx.restore();
   }
 }
-function bigText(txt, x, y, size, fill, stroke, align = 'center') {
-  ctx.font = `900 ${size}px "Arial Black", "Segoe UI Black", Impact, sans-serif`;
+// Draws outlined headline text, shrinking it to fit maxW. Returns the drawn width.
+function bigText(txt, x, y, size, fill, stroke, align = 'center', maxW = VW - 48) {
+  const font = s => `900 ${s}px "Arial Black", "Segoe UI Black", Impact, sans-serif`;
+  ctx.font = font(size);
+  let w = ctx.measureText(txt).width;
+  if (w > maxW) { size = Math.floor(size * maxW / w); ctx.font = font(size); w = maxW; }
   ctx.textAlign = align; ctx.lineJoin = 'round';
   ctx.lineWidth = Math.max(4, size / 5); ctx.strokeStyle = stroke; ctx.strokeText(txt, x, y);
   ctx.fillStyle = fill; ctx.fillText(txt, x, y); ctx.textAlign = 'left';
+  return w;
 }
 function smallText(txt, x, y, size = 14, col = '#fff', align = 'left') {
   ctx.font = `bold ${size}px "Segoe UI", sans-serif`; ctx.textAlign = align;
@@ -809,21 +892,24 @@ function drawHUD() {
     const a = Math.min(1, (9 - playT));
     ctx.globalAlpha = a;
     ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(VW / 2 - 300, VH - 44, 600, 32);
-    smallText('P1:  A / D  move,  W  jump        P2:  ← / →  move,  ↑  jump        or use a controller', VW / 2, VH - 23, 13, '#fff', 'center');
+    smallText(`${NAMES[0]}:  A / D  move,  W  jump        ${NAMES[1]}:  ← / →  move,  ↑  jump        or use a controller`, VW / 2, VH - 23, 13, '#fff', 'center');
     ctx.globalAlpha = 1;
   }
   if (crate && crate.state === 'closed') {
     const near = players.some(p => Math.abs(p.x - crate.x) < 330);
     if (near) {
       const n = crate.hits.filter(Boolean).length;
-      const msg = n === 0 ? 'Jump into the crate – BOTH of you!' : 'One more! Player ' + (crate.hits[0] ? 2 : 1) + ', jump into the crate!';
+      const msg = n === 0 ? 'Jump into the crate – BOTH of you!' : 'One more! ' + NAMES[crate.hits[0] ? 1 : 0] + ', jump into the crate!';
       bigText(msg, VW / 2, 60, 22, '#fff', P.textShadow);
     }
   }
   if (crate && crate.state === 'drumroll') {
-    const k = crate.t / 2.7;
-    ctx.fillStyle = `rgba(0,0,0,${0.35 * k})`; ctx.fillRect(0, 0, VW, VH);
-    bigText(['3', '2', '1'][Math.min(2, Math.floor(crate.t / 0.9))], VW / 2, 100, 56, '#fff', '#333');
+    const k = crate.t / DRUM, seg = DRUM / 3, n = Math.min(2, Math.floor(crate.t / seg));
+    const ph = (crate.t - n * seg) / seg;
+    ctx.fillStyle = `rgba(0,0,0,${0.45 * k})`; ctx.fillRect(0, 0, VW, VH);
+    ctx.save(); ctx.translate(VW / 2, 100); const s = 1 + 0.6 * Math.max(0, 1 - ph * 5); ctx.scale(s, s);
+    bigText(['3', '2', '1'][n], 0, 20, 64, '#fff', '#333');
+    ctx.restore();
   }
   if (revealT >= 0) {
     const t = clamp((revealT - 0.25) / 0.7, 0, 1);
@@ -834,7 +920,20 @@ function drawHUD() {
       bigText(txt, 0, 0, 78, '#ffffff', P.textShadow);
       ctx.restore();
       const sub = (C.revealSubText || {})[palTo];
-      if (sub && revealT > 1.2) bigText(sub, VW / 2, 170, 26, '#fff', P.textShadow);
+      if (sub && revealT > 1.2) {
+        ctx.globalAlpha = clamp((revealT - 1.2) / 0.5, 0, 1);
+        bigText(sub, VW / 2, 172, 26, '#fff', P.textShadow);
+        ctx.globalAlpha = 1;
+      }
+    }
+    if (C.endText && revealT > END_AT) {
+      ctx.globalAlpha = clamp((revealT - END_AT) / 1.2, 0, 1);
+      ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(0, VH - 62, VW, 42);
+      const w = bigText(C.endText, VW / 2, VH - 32, 22, '#fff', P.textShadow, 'center', VW - 120);
+      ctx.fillStyle = '#ff4d6d';
+      const b = 1 + Math.sin(time * 6) * 0.1;
+      heart(VW / 2 - w / 2 - 24, VH - 44, 9 * b); heart(VW / 2 + w / 2 + 24, VH - 44, 9 * b);
+      ctx.globalAlpha = 1;
     }
   }
   if (flash > 0) { ctx.fillStyle = `rgba(255,255,255,${flash})`; ctx.fillRect(0, 0, VW, VH); }
@@ -847,7 +946,7 @@ function drawTitle() {
   if (reveal) {
     if (Math.floor(time * 2) % 2) bigText('PRESS JUMP TO START', VW / 2, 260, 24, '#ffe14a', '#5a3a00');
   } else smallText('Setup needed – hold O', VW - 12, VH - 12, 12, 'rgba(255,255,255,0.7)', 'right');
-  smallText('P1: A/D + W      P2: ←/→ + ↑      Controllers: press any button to join', VW / 2, 300, 14, '#fff', 'center');
+  smallText(`${NAMES[0]}: A/D + W      ${NAMES[1]}: ←/→ + ↑      Controllers: press any button to join`, VW / 2, 300, 14, '#fff', 'center');
   smallText('F = fullscreen', 12, VH - 12, 11, 'rgba(255,255,255,0.6)');
 }
 function drawOperator() {
@@ -910,7 +1009,10 @@ function drawEditorUI() {
 }
 
 function draw() {
+  const s = shake * 14;
+  ctx.save(); if (s) ctx.translate(rnd(-s, s), rnd(-s, s));
   drawSky();
+  drawBalloons();          // behind the ground, so they rise up from behind the hills
   drawTiles();
   if (state !== 'editor') {
     for (const k of coins) if (!k.got) drawCoin(Math.round(k.x - cam.x), Math.round(k.y - cam.y + Math.sin(time * 3 + k.x) * 2), time + k.x * 0.01);
@@ -919,6 +1021,7 @@ function draw() {
     for (const p of players) drawPlayer(p);
     drawParticles();
   }
+  ctx.restore();
   drawHUD();
   if (state === 'title') drawTitle();
   if (state === 'operator') { drawTitle(); drawOperator(); }
