@@ -57,8 +57,12 @@ THE GAME – Botond & Nika's story, about 3–5 minutes
      island only slows the boat. At Ekholmen (with its little sauna) they
      anchor, night falls and the stars come out before the story moves on.
      After 2.5 minutes the sea starts helping, so nobody can get stuck.
-  5. Rönninge, Barrstigen 5: the crate waits in the back garden. BOTH
-     players jump into it: 3-2-1, the reveal, and a hug.
+  5. Rönninge, Barrstigen 5. At the house you go inside to get the nursery
+     ready: first tear off the old wallpaper, then paint the walls (sage
+     green, it gives nothing away). Walking and jumping in front of the
+     wall does the work; the top of the wall needs one of you standing on
+     the other's head. Then out into the back garden, where the crate waits.
+     BOTH players jump into it: 3-2-1, the reveal, and a hug.
   - Nobody can die. Enemies just bounce you. Falling = instant respawn.
 
 FILES YOU CAN EDIT (Notepad is fine)

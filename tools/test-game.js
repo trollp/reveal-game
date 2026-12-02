@@ -96,7 +96,7 @@ function boostJump(i, dir) {
   p.x = o.x; p.y = o.y - p.h - 2; p.vx = 0; p.vy = 0;           // standing on the partner's head
   step(20);
   const onHead = p.onPlayer === o || Math.abs(p.y + p.h - o.y) < 3;
-  E.hold(k.j, true); E.hold(dir > 0 ? k.r : k.l, true);
+  E.hold(k.j, true); if (dir) E.hold(dir > 0 ? k.r : k.l, true);
   step(70); release(); step(30);
   return onHead;
 }
@@ -202,6 +202,40 @@ ok(G.players.every(p => Math.abs(p.x - G.arrive().wx) < 80), 'both players on th
 
 // walk to the crate in the back garden
 const cr = G.crate;
+// --- the nursery: in through the front door
+runRight(cr.x - 40, 30);
+ok(!!G.fade, 'at the house, the front door leads inside');
+while (G.fade) step(1);
+const N = G.nursery, leftOf = () => N.left / N.total;
+ok(N.active && N.phase === 'tear', 'in the nursery: tear off the old wallpaper');
+ok(G.players.every(p => p.x > 238 * T && p.x < 262 * T), 'both are in the room');
+// alone: one walks and jumps across the whole room
+function sweepAlone(i) {
+  const k = KEYS[i];
+  for (const target of [259.5, 239.5, 259.5]) {
+    for (let t = 0; t < 6 * 120 && Math.abs(ctr(G.players[i]) - target * T) > 10; t++) {
+      E.hold(target * T > ctr(G.players[i]) ? k.r : k.l, true); E.hold(target * T > ctr(G.players[i]) ? k.l : k.r, false);
+      E.hold(k.j, t % 40 < 25); step(1);
+    }
+    release(); step(30);
+  }
+}
+const topRowLeft = () => { let c = 0; for (let i = 0; i < 44; i++) if (N.cells[i] === (N.phase === 'tear' ? 0 : 1)) c++; return c; };
+sweepAlone(0); sweepAlone(1);
+ok(N.phase === 'tear' && topRowLeft() > 30 && leftOf() > 0.15, `alone you can't reach the top (${(leftOf() * 100).toFixed(0)}% left, top row untouched)`);
+// together: Nika walks along the wall, Botond jumps off her head
+function sweepTogether(phase) {
+  for (let pass = 0; pass < 3 && N.phase === phase; pass++)
+    for (let x = 240; x <= 260 && N.phase === phase; x += 1.25) { walkTo(1, x * T); walkTo(0, (x - 1.5) * T); boostJump(0, 0); }
+}
+sweepTogether('tear');
+ok(N.phase === 'paint', 'together you tear it all off, right up to the ceiling');
+sweepAlone(0); sweepAlone(1);
+sweepTogether('paint');
+ok(N.phase === 'done', 'and paint every wall');
+for (let t = 0; t < 120 * 10 && (N.active || G.fade); t++) step(1);
+ok(N.done && !N.active && G.players.every(p => p.x > 192 * T && p.x < 200 * T), 'the room is ready; back out into the garden');
+ok([...allCaptions].some(c => /littlevän/.test(c)), 'caption: all ready for littlevän');
 const tw = runRight(cr.x - 40, 60);
 ok(G.players.every(p => p.x > cr.x - 60), `walked from the jetty to the back garden (${tw.toFixed(0)}s)`);
 ok([...allCaptions].some(c => /Rönninge/.test(c)), 'caption: Rönninge');

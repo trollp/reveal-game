@@ -209,7 +209,7 @@ function buildWorld() {
   buildStory();
 }
 const tile = (tx, ty) => (tx < 0 || tx >= GW) ? 'S' : (ty < 0 || ty >= GH) ? '.' : grid[ty][tx];
-const SOLID = new Set(['#', 'B', '?', 'S', 'U', 'c', '=']);
+const SOLID = new Set(['#', 'B', '?', 'S', 'U', 'c', '=', 'H', 'F']);
 // Plates and gates (teamwork): q/Q and r/R - the gate is open while anyone
 // stands on one of its plates; v/V - the gate unlocks for good once ALL v
 // plates are pressed at the same time.
@@ -515,7 +515,9 @@ const cam = { x: 0, y: 0 };
 function baseCamY() { return Math.max(0, GH * T - VH); }
 function updateCamera(dt, snap) {
   let tx, ty = baseCamY();
-  if (crate && (crate.state === 'drumroll' || (revealT >= 0 && revealT < 3.5))) tx = crate.x + crate.w / 2 - VW / 2;
+  const inRoom = nursery && nursery.active;
+  if (inRoom) tx = NUR.col * T;
+  else if (crate && (crate.state === 'drumroll' || (revealT >= 0 && revealT < 3.5))) tx = crate.x + crate.w / 2 - VW / 2;
   else {
     const [a, b] = players;
     const ca = a.x + a.w / 2, cb = b.x + b.w / 2;
@@ -523,7 +525,8 @@ function updateCamera(dt, snap) {
     const top = Math.min(a.y, b.y);
     ty = Math.min(ty, top - 90);
   }
-  tx = clamp(tx, 0, Math.max(0, GW * T - VW)); ty = clamp(ty, 0, baseCamY());
+  if (inRoom) ty = baseCamY();
+  tx = clamp(tx, 0, inRoom ? GW * T - VW : (NUR.col - 2) * T - VW); ty = clamp(ty, 0, baseCamY());   // the room can't be seen from the garden
   const k = snap ? 1 : 1 - Math.pow(0.002, dt);
   cam.x = lerp(cam.x, tx, k); cam.y = lerp(cam.y, ty, k * 0.6);
 }
@@ -584,6 +587,7 @@ function update(dt) {
     playerStacking();
     keepTogether();
     updateGates(dt);
+    updateNursery(dt);
     for (const e of enemies) updateEnemy(e, dt);
     enemies = enemies.filter(e => !e.dead);
     for (const k of coins) if (!k.got) for (const p of players)
@@ -632,18 +636,33 @@ function update(dt) {
 const PROPS_SRC = window.PROPS || [];
 let props = [], captions = [], capQueue = [], capCur = null;
 let sailed = false, board = null, arrive = null, fade = null;
-let worn = {}, pops = [];   // what each player picked up (PhD cap, work badge), floating texts
+let worn = {}, pops = [];
+// ---- the nursery mini-game: tear off the old wallpaper, then paint the walls
+const NUR = { col: 238, x0: 239 * T, y0: 6 * T, cw: 16, nx: 44, ny: 16 };   // back wall: 22 x 8 tiles in 16 px cells
+const NUR_WIN = { x0: 248 * T, x1: 252 * T, y0: 7 * T, y1: 9 * T + 16 };     // the window
+const SAGE = '#b4c8a5';                  // the new colour: soft sage, gives nothing away
+let nursery = null, door = null;
+function freshNursery() {
+  const cells = new Uint8Array(NUR.nx * NUR.ny);           // 0 old wallpaper, 1 bare, 2 painted, 3 window
+  let total = 0;
+  for (let j = 0; j < NUR.ny; j++) for (let i = 0; i < NUR.nx; i++) {
+    const x = NUR.x0 + i * NUR.cw + 8, y = NUR.y0 + j * NUR.cw + 8;
+    if (x > NUR_WIN.x0 && x < NUR_WIN.x1 && y > NUR_WIN.y0 && y < NUR_WIN.y1) cells[j * NUR.nx + i] = 3; else total++;
+  }
+  return { active: false, done: false, phase: 'tear', cells, total, left: total, t: 0, sndT: 0 };
+}   // what each player picked up (PhD cap, work badge), floating texts
 const npcImgs = {};
 function groundTop(tx) {
   for (let ty = 0; ty < GH; ty++) { const c = tile(tx, ty); if (solid(c) && c !== 'c') return ty * T; }
   return GH * T;
 }
 function buildStory() {
-  props = []; captions = []; board = null; arrive = null;
+  props = []; captions = []; board = null; arrive = null; door = null;
   for (const s of PROPS_SRC) {
     const p = Object.assign({}, s, { wx: s.x * T });
     if (s.type === 'caption') { p.shown = false; captions.push(p); continue; }
     if (s.type === 'board') { board = p; continue; }
+    if (s.type === 'door') { door = p; continue; }
     if (s.type === 'arrive') { arrive = p; continue; }
     if (s.type === 'pickup') p.taken = false;
     if (s.type === 'pub') p.drunk = false;
@@ -652,7 +671,7 @@ function buildStory() {
     props.push(p);
   }
 }
-function resetStory() { worn = {}; pops = []; sailed = false; fade = null; sail = null; capQueue = []; capCur = null; resetGates(); }
+function resetStory() { nursery = freshNursery(); worn = {}; pops = []; sailed = false; fade = null; sail = null; capQueue = []; capCur = null; resetGates(); }
 
 // ---- captions: a banner near the top, one at a time
 function showCard(text, sub) { capQueue = []; capCur = { text, sub, t: 0 }; }
@@ -722,9 +741,67 @@ function updateStory(dt) {
   }
   for (const q of pops) q.t += dt;
   pops = pops.filter(q => q.t < 2.2);
+  if (door && nursery && !nursery.done && !nursery.active && !fade && lead >= door.wx) {
+    SFX.lamp(); startFade(enterNursery, 'The nursery', null, 1.3);
+  }
   if (board && !sailed && !fade && players.every(p => p.x + p.w / 2 >= board.wx && p.ground)) {
     SFX.lamp();
     startFade(startSail, 'Cast off!', null, 1.3);
+  }
+}
+function placePlayers(x, row) {
+  players.forEach((p, i) => {
+    p.x = x + i * 40; p.y = row * T - p.h - 1; p.vx = p.vy = 0; p.face = 1; p.offT = 0; p.onPlayer = null;
+    p.safe = { x: p.x, y: p.y };
+  });
+}
+function enterNursery() {
+  nursery.active = true; nursery.phase = 'tear'; nursery.t = 0;
+  placePlayers(241 * T, 14);
+  updateCamera(0, true);
+  showCard('Off with the old wallpaper!', 'All of it, right up to the ceiling');
+}
+function exitNursery() {
+  nursery.active = false; nursery.done = true;
+  placePlayers(195 * T, 14);
+  updateCamera(0, true);
+}
+function updateNursery(dt) {
+  const n = nursery;
+  if (!n || !n.active) return;
+  n.t += dt; n.sndT -= dt;
+  if (n.phase === 'done') {
+    if (n.t > 5.5 && !fade) startFade(exitNursery, null, null, 0.4);
+    return;
+  }
+  const from = n.phase === 'tear' ? 0 : 1, to = from + 1;
+  let changed = 0;
+  for (const p of players) {           // hands sweep the wall around the upper body (and a bit above the head)
+    const i0 = Math.max(0, Math.floor((p.x - 10 - NUR.x0) / NUR.cw)), i1 = Math.min(NUR.nx - 1, Math.floor((p.x + p.w + 10 - NUR.x0) / NUR.cw));
+    const j0 = Math.max(0, Math.floor((p.y - 18 - NUR.y0) / NUR.cw)), j1 = Math.min(NUR.ny - 1, Math.floor((p.y + p.h - 4 - NUR.y0) / NUR.cw));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const k = j * NUR.nx + i;
+      if (n.cells[k] !== from) continue;
+      n.cells[k] = to; changed++;
+      const cx = NUR.x0 + i * NUR.cw + 8, cy = NUR.y0 + j * NUR.cw + 8;
+      if (from === 0 && Math.random() < 0.5)       // scraps of old wallpaper flutter down
+        particles.push({ x: cx, y: cy, vx: rnd(-60, 60), vy: rnd(-80, 0), g: 500, life: 1.1, size: rnd(4, 8), spark: hash(i, j) > 0.5 ? '#c9873a' : '#7a4a22', rot: 0, vr: 0 });
+      else if (from === 1 && Math.random() < 0.12)
+        particles.push({ x: cx, y: cy, vx: rnd(-20, 20), vy: rnd(0, 40), g: 300, life: 0.5, size: 3, spark: SAGE, rot: 0, vr: 0 });
+    }
+  }
+  if (changed) {
+    n.left -= changed;
+    if (n.sndT <= 0) { n.sndT = 0.09; if (from === 0) noise(0.08, 0.05, 0, false, 1400 + Math.random() * 900); else noise(0.12, 0.025, 0, false, 500); }
+  }
+  if (n.left <= n.total * 0.02) {                   // close enough: finish the last little bits
+    for (let k = 0; k < n.cells.length; k++) if (n.cells[k] === from) n.cells[k] = to;
+    if (n.phase === 'tear') { n.phase = 'paint'; n.left = n.total; SFX.coin(); showCard('Now paint the walls!', null); }
+    else {
+      n.phase = 'done'; n.t = 0; SFX.fanfare();
+      for (let i = 0; i < 16; i++) sparkle(256 * T + rnd(-40, 40), 13 * T + rnd(-30, 10));
+      showCard('All ready for littlevän.', null);
+    }
   }
 }
 function arriveRonninge() {
@@ -803,6 +880,7 @@ function drawProps() {               // world layer, before the tiles
       case 'sign': drawSign(x + 16, gy, p.text, p.style); break;
       case 'apartment': drawApartment(x, gy); break;
       case 'university': drawUniversity(x, gy); break;
+      case 'nursery': drawNursery(); break;
       case 'office': drawOffice(x, gy); break;
       case 'stage': drawStage(x, gy); break;
       case 'pub': drawPub(x, gy, p); break;
@@ -989,6 +1067,79 @@ function drawPub(x, gy, p) {           // the friends' pub: green front, warm wi
     if (i === 2 && p.drunk) continue;
     const gx = tx - 13 + i * 10;
     ctx.fillStyle = '#d98a1c'; ctx.fillRect(gx, gy - 45, 6, 12); ctx.fillStyle = '#fff6e0'; ctx.fillRect(gx, gy - 47, 6, 3);
+  }
+}
+function drawNursery() {
+  const n = nursery; if (!n) return;
+  const ox = NUR.x0 - cam.x, oy = NUR.y0 - cam.y, W = NUR.nx * NUR.cw, Hh = NUR.ny * NUR.cw;
+  if (ox > VW || ox + W < 0) return;
+  ctx.fillStyle = '#e6ddcc'; ctx.fillRect(ox, oy, W, Hh);                         // bare plaster
+  for (let k = 0; k < 40; k++) { ctx.fillStyle = 'rgba(150,130,100,0.12)'; ctx.fillRect(ox + hash(k, 3) * W, oy + hash(k, 9) * Hh, 6 + hash(k, 1) * 18, 3 + hash(k, 2) * 8); }
+  for (let j = 0; j < NUR.ny; j++) for (let i = 0; i < NUR.nx; i++) {
+    const c = n.cells[j * NUR.nx + i], x = ox + i * NUR.cw, y = oy + j * NUR.cw;
+    if (c === 0) {                                  // the old 70s wallpaper: orange-brown stripes and flowers
+      ctx.fillStyle = (i >> 1) % 2 ? '#c9873a' : '#bf7c30'; ctx.fillRect(x, y, NUR.cw, NUR.cw);
+      const fx = (i % 4) * 16, fy = (j % 4) * 16;
+      if ((i + j * 3) % 4 === 0) { ctx.fillStyle = '#7a4a22'; ctx.beginPath(); ctx.arc(x + 8, y + 8, 5, 0, 7); ctx.fill(); ctx.fillStyle = '#e8b04a'; ctx.beginPath(); ctx.arc(x + 8, y + 8, 2, 0, 7); ctx.fill(); }
+      else if ((i * 7 + j) % 5 === 0) { ctx.fillStyle = '#8c5a2a'; ctx.fillRect(x + 6, y + 3, 3, 10); }
+    } else if (c === 2) {
+      ctx.fillStyle = SAGE; ctx.fillRect(x, y, NUR.cw, NUR.cw);
+      ctx.fillStyle = hash(i, j) > 0.5 ? 'rgba(255,255,255,0.07)' : 'rgba(0,0,0,0.04)'; ctx.fillRect(x, y, NUR.cw, NUR.cw);
+    }
+  }
+  // the window with its frame, light coming in
+  const wx = NUR_WIN.x0 - cam.x, wy = NUR_WIN.y0 - cam.y, ww = NUR_WIN.x1 - NUR_WIN.x0, wh = NUR_WIN.y1 - NUR_WIN.y0;
+  ctx.fillStyle = '#f4f1ea'; ctx.fillRect(wx - 8, wy - 8, ww + 16, wh + 16);
+  const g = ctx.createLinearGradient(0, wy, 0, wy + wh); g.addColorStop(0, '#8fc3f2'); g.addColorStop(1, '#cfe7f7'); ctx.fillStyle = g; ctx.fillRect(wx, wy, ww, wh);
+  ctx.fillStyle = '#3f7d46'; for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.moveTo(wx + 8 + i * 22, wy + wh); ctx.lineTo(wx + 19 + i * 22, wy + wh - 40 - hash(i, 4) * 25); ctx.lineTo(wx + 30 + i * 22, wy + wh); ctx.fill(); }   // pines outside
+  ctx.fillStyle = '#f4f1ea'; ctx.fillRect(wx + ww / 2 - 3, wy, 6, wh); ctx.fillRect(wx, wy + wh / 2 - 3, ww, 6);
+  ctx.fillStyle = '#e2ddd2'; ctx.fillRect(wx - 14, wy + wh + 8, ww + 28, 6);                  // sill
+  ctx.fillStyle = '#f4f1ea'; ctx.fillRect(ox, oy + Hh - 10, W, 10);                           // skirting board
+  ctx.fillStyle = '#d8d2c4'; ctx.fillRect(ox, oy + Hh - 10, W, 2);
+  ctx.strokeStyle = '#555'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(ox + W * 0.3, oy); ctx.lineTo(ox + W * 0.3, oy + 26); ctx.stroke();   // ceiling lamp
+  ctx.fillStyle = '#f3e3b8'; ctx.beginPath(); ctx.arc(ox + W * 0.3, oy + 34, 10, Math.PI, 0); ctx.fill();
+  // paint tin and roller tray (and, when finished, the crib with a little sailboat mobile)
+  const fy = oy + Hh;
+  ctx.fillStyle = '#9aa1a8'; ctx.fillRect(ox + 20, fy - 22, 18, 22); ctx.fillStyle = SAGE; ctx.fillRect(ox + 20, fy - 22, 18, 5);
+  ctx.fillStyle = '#7f868d'; ctx.fillRect(ox + 44, fy - 6, 30, 6);
+  if (n.phase === 'done' || n.done) {
+    const a = Math.min(1, n.phase === 'done' ? n.t / 0.6 : 1), cx = 256 * T - cam.x;
+    ctx.globalAlpha = a;
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(cx - 50, fy - 56, 100, 8); ctx.fillRect(cx - 50, fy - 26, 100, 8);
+    for (let i = 0; i <= 10; i++) ctx.fillRect(cx - 50 + i * 9.6, fy - 56, 3, 40);
+    ctx.fillRect(cx - 54, fy - 64, 6, 64); ctx.fillRect(cx + 48, fy - 64, 6, 64);
+    ctx.fillStyle = '#f2ead8'; ctx.fillRect(cx - 46, fy - 30, 92, 6);
+    ctx.strokeStyle = '#8a8a8a'; ctx.beginPath(); ctx.moveTo(cx, oy); ctx.lineTo(cx, fy - 120); ctx.stroke();
+    ctx.save(); ctx.translate(cx, fy - 120); ctx.rotate(Math.sin(time * 0.8) * 0.15);
+    ctx.fillRect(-34, 0, 68, 2);
+    for (const [mx, kind] of [[-32, 0], [0, 1], [32, 2]]) {
+      ctx.strokeStyle = '#8a8a8a'; ctx.beginPath(); ctx.moveTo(mx, 1); ctx.lineTo(mx, 16); ctx.stroke();
+      if (kind === 1) {                              // a little white sailboat with a red bottom
+        ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(0, 16); ctx.lineTo(0, 30); ctx.lineTo(10, 30); ctx.fill();
+        ctx.fillStyle = '#c0392b'; ctx.fillRect(-8, 31, 18, 4);
+      } else if (kind === 0) { ctx.fillStyle = '#f6d77a'; ctx.beginPath(); ctx.arc(mx, 22, 6, 0.6, 5.7); ctx.fill(); }   // moon
+      else { ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(mx - 4, 23, 5, 0, 7); ctx.arc(mx + 3, 21, 6, 0, 7); ctx.arc(mx + 8, 24, 4, 0, 7); ctx.fill(); }   // cloud
+    }
+    ctx.restore();
+    ctx.globalAlpha = 1;
+  }
+}
+function drawNurseryHud() {
+  const n = nursery; if (!n || !n.active || n.phase === 'done') return;
+  const tear = n.phase === 'tear', done = 1 - n.left / n.total;
+  const w = 220, x = VW / 2 - w / 2, y = VH - 34;
+  ctx.fillStyle = 'rgba(0,0,0,0.4)'; ctx.fillRect(x - 10, y - 20, w + 20, 34);
+  smallText(tear ? 'Old wallpaper torn off' : 'Walls painted', VW / 2, y - 6, 12, '#fff', 'center');
+  ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.fillRect(x, y, w, 7);
+  ctx.fillStyle = tear ? '#e8b04a' : SAGE; ctx.fillRect(x, y, w * done, 7);
+}
+function drawRollers() {                 // while painting, each holds a roller up to the wall
+  if (!nursery || !nursery.active || nursery.phase !== 'paint') return;
+  for (const p of players) {
+    const hx = p.x + p.w / 2 + p.face * 9 - cam.x, hy = p.y + 20 - cam.y;
+    ctx.strokeStyle = '#555'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx + p.face * 3, hy - 14); ctx.stroke();
+    ctx.fillStyle = SAGE; ctx.fillRect(hx + p.face * 3 - 7, hy - 20, 14, 7);
+    ctx.fillStyle = 'rgba(0,0,0,0.15)'; ctx.fillRect(hx + p.face * 3 - 7, hy - 15, 14, 2);
   }
 }
 function drawPickup(x, y, item) {
@@ -1601,6 +1752,22 @@ function drawTile(c, x, y, tx, ty) {
       if (top) { ctx.fillStyle = P.waterLight; for (let i = 0; i < T; i += 4) ctx.fillRect(x + i, y + 6 + Math.sin(time * 3 + (tx * T + i) * 0.12) * 1.5, 4, 2); }
       break;
     }
+    case 'H': {   // the house's inner walls and ceiling
+      ctx.fillStyle = '#efe9de'; ctx.fillRect(x, y, T, T);
+      const edge = (dx, dy) => tile(tx + dx, ty + dy) !== 'H' && tile(tx + dx, ty + dy) !== 'F';
+      ctx.fillStyle = '#d6ccba';
+      if (edge(0, 1)) ctx.fillRect(x, y + T - 6, T, 6);
+      if (edge(1, 0)) ctx.fillRect(x + T - 6, y, 6, T);
+      if (edge(-1, 0)) ctx.fillRect(x, y, 6, T);
+      break;
+    }
+    case 'F': {   // floorboards
+      ctx.fillStyle = '#b98a5a'; ctx.fillRect(x, y, T, T);
+      ctx.fillStyle = '#a2744a'; ctx.fillRect(x, y + 10, T, 1); ctx.fillRect(x, y + 21, T, 1);
+      ctx.fillRect(x + ((tx * 13) % 28), y, 1, 10); ctx.fillRect(x + ((tx * 7 + 9) % 28), y + 11, 1, 10); ctx.fillRect(x + ((tx * 5 + 3) % 28), y + 22, 1, 10);
+      ctx.fillStyle = '#d0a273'; ctx.fillRect(x, y, T, 2);
+      break;
+    }
     case '=': {   // wooden dock over the water
       ctx.globalAlpha = 0.86; ctx.fillStyle = P.water; ctx.fillRect(x, y + 6, T, T - 6); ctx.globalAlpha = 1;
       ctx.fillStyle = P.woodDark; ctx.fillRect(x + 4, y + 8, 5, T - 8); ctx.fillRect(x + 23, y + 8, 5, T - 8);
@@ -1948,8 +2115,10 @@ function draw() {
     drawCrate();
     for (const e of enemies) drawEnemy(e);
     for (const p of players) drawPlayer(p);
+    drawRollers();
     drawParticles();
     drawPops();
+    drawNurseryHud();
   }
   ctx.restore();
   drawHUD();
@@ -1980,7 +2149,7 @@ window.__G = {
   get state() { return state; }, get players() { return players; }, get crate() { return crate; }, get cam() { return cam; },
   get revealT() { return revealT; }, setReveal, start: startGame, step: n => { for (let i = 0; i < n; i++) update(STEP); draw(); },
   crateHit: i => crateHit(players[i]), keys, tile, solid,
-  get sail() { return sail; }, ASSIST_AFTER, get sailed() { return sailed; }, get worn() { return worn; }, get props() { return props; }, gateOpen, keepTogether, get fade() { return fade; },
+  get sail() { return sail; }, ASSIST_AFTER, get sailed() { return sailed; }, get worn() { return worn; }, get nursery() { return nursery; }, get props() { return props; }, gateOpen, keepTogether, get fade() { return fade; },
   get caption() { return capCur; }, GATES, GOAL, SEA, ISLES, windAt, angDiff, board: () => board, arrive: () => arrive, groundTop, get score() { return score; }, get palT() { return palT; },
 };
 })();
