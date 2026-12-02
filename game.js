@@ -632,6 +632,7 @@ function update(dt) {
 const PROPS_SRC = window.PROPS || [];
 let props = [], captions = [], capQueue = [], capCur = null;
 let sailed = false, board = null, arrive = null, fade = null;
+let worn = {}, pops = [];   // what each player picked up (PhD cap, work badge), floating texts
 const npcImgs = {};
 function groundTop(tx) {
   for (let ty = 0; ty < GH; ty++) { const c = tile(tx, ty); if (solid(c) && c !== 'c') return ty * T; }
@@ -644,12 +645,14 @@ function buildStory() {
     if (s.type === 'caption') { p.shown = false; captions.push(p); continue; }
     if (s.type === 'board') { board = p; continue; }
     if (s.type === 'arrive') { arrive = p; continue; }
+    if (s.type === 'pickup') p.taken = false;
+    if (s.type === 'pub') p.drunk = false;
     if (s.type === 'npc' && !npcImgs[s.sprite]) { const im = new Image(); im.src = s.sprite; npcImgs[s.sprite] = im; }
     p.gy = groundTop(s.x);
     props.push(p);
   }
 }
-function resetStory() { sailed = false; fade = null; sail = null; capQueue = []; capCur = null; resetGates(); }
+function resetStory() { worn = {}; pops = []; sailed = false; fade = null; sail = null; capQueue = []; capCur = null; resetGates(); }
 
 // ---- captions: a banner near the top, one at a time
 function showCard(text, sub) { capQueue = []; capCur = { text, sub, t: 0 }; }
@@ -698,6 +701,27 @@ function updateStory(dt) {
   const lead = Math.max(...players.map(p => p.x + p.w / 2));
   for (const c of captions) if (!c.shown && lead >= c.wx) { c.shown = true; capQueue.push(c); }
   tickCaption(dt);
+  for (const p of props) {
+    if (p.type === 'pickup' && !p.taken) {            // only its owner can take it
+      const q = players[p.who], ix = p.wx + 16, iy = p.gy - 34;
+      if (Math.abs(q.x + q.w / 2 - ix) < 22 && q.y < iy + 14 && q.y + q.h > iy - 30) {
+        p.taken = true; worn[p.item] = p.who; sparkle(ix, iy);
+        tone(784, 0.1, 'square', 0.06); tone(1047, 0.12, 'square', 0.06, null, 0.09); tone(1568, 0.25, 'triangle', 0.05, null, 0.18);
+        pops.push({ x: ix, y: iy - 24, text: p.pop, t: 0 });
+      }
+    }
+    if (p.type === 'pub' && !p.drunk) {                // the third pint is Botond's
+      const q = players[0], tx = p.wx + 3.2 * T;
+      if (Math.abs(q.x + q.w / 2 - tx) < 30 && q.ground) {
+        p.drunk = true; tone(1760, 0.08, 'triangle', 0.06); tone(2349, 0.12, 'triangle', 0.05, null, 0.07); tone(2093, 0.15, 'triangle', 0.04, null, 0.14);
+        pops.push({ x: tx, y: p.gy - 80, text: 'Egészségedre!', t: 0 });
+      }
+    }
+    if (p.type === 'stage' && Math.random() < dt * 3 && players.some(q => Math.abs(q.x - p.wx - 4 * T) < 420))
+      particles.push({ x: p.wx + rnd(40, 220), y: p.gy - rnd(60, 100), vx: rnd(-20, 20), vy: -40, g: 0, life: 1.6, size: 0, note: true, rot: 0, vr: 0 });
+  }
+  for (const q of pops) q.t += dt;
+  pops = pops.filter(q => q.t < 2.2);
   if (board && !sailed && !fade && players.every(p => p.x + p.w / 2 >= board.wx && p.ground)) {
     SFX.lamp();
     startFade(startSail, 'Cast off!', null, 1.3);
@@ -778,6 +802,11 @@ function drawProps() {               // world layer, before the tiles
       case 'flag': drawFlag(x + 16, gy, p.country); break;
       case 'sign': drawSign(x + 16, gy, p.text, p.style); break;
       case 'apartment': drawApartment(x, gy); break;
+      case 'university': drawUniversity(x, gy); break;
+      case 'office': drawOffice(x, gy); break;
+      case 'stage': drawStage(x, gy); break;
+      case 'pub': drawPub(x, gy, p); break;
+      case 'pickup': if (!p.taken) drawPickup(x + 16, gy - 34 + Math.sin(time * 3) * 3, p.item); break;
       case 'house': drawHouse(x, p); break;
       case 'mailbox': drawMailbox(x + 16, gy); break;
       case 'tree': drawTree(x + 16, gy); break;
@@ -879,6 +908,110 @@ function drawTree(x, gy) {
   ctx.fillStyle = '#6a4a32'; ctx.fillRect(x - 5, gy - 60, 10, 60);
   ctx.fillStyle = P.hillNear; ctx.beginPath(); ctx.arc(x, gy - 84, 30, 0, 7); ctx.arc(x - 24, gy - 66, 20, 0, 7); ctx.arc(x + 24, gy - 66, 22, 0, 7); ctx.fill();
   ctx.fillStyle = P.bush; ctx.beginPath(); ctx.arc(x - 8, gy - 92, 16, 0, 7); ctx.fill();
+}
+// ---- light life milestones: Botond's PhD, Nika's job, concerts, the pub
+function drawUniversity(x, gy) {       // red brick, arched entrance, clock tower
+  const w = 180, top = gy - 150;
+  ctx.fillStyle = '#9c4a36'; ctx.fillRect(x, top, w, gy - top);
+  ctx.fillStyle = '#86402f'; for (let y = top + 6; y < gy; y += 8) ctx.fillRect(x, y, w, 1);
+  ctx.fillStyle = '#9c4a36'; ctx.fillRect(x + 68, top - 60, 44, 62);                       // tower
+  ctx.fillStyle = '#5b2b20'; ctx.beginPath(); ctx.moveTo(x + 62, top - 58); ctx.lineTo(x + 90, top - 92); ctx.lineTo(x + 118, top - 58); ctx.fill();
+  ctx.fillStyle = '#f3ead2'; ctx.beginPath(); ctx.arc(x + 90, top - 30, 11, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#3a2a20'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x + 90, top - 30); ctx.lineTo(x + 90, top - 38); ctx.moveTo(x + 90, top - 30); ctx.lineTo(x + 96, top - 28); ctx.stroke();
+  ctx.fillStyle = '#5b2b20'; ctx.fillRect(x - 4, top - 6, w + 8, 8);
+  for (let r = 0; r < 3; r++) for (let i = 0; i < 6; i++) {
+    if (r === 2 && (i === 2 || i === 3)) continue;
+    const wx = x + 12 + i * 28, wy = top + 14 + r * 42;
+    ctx.fillStyle = '#e9e1c8'; ctx.fillRect(wx - 2, wy - 2, 18, 30);
+    ctx.fillStyle = '#4a6078'; ctx.beginPath(); ctx.moveTo(wx, wy + 28); ctx.lineTo(wx, wy + 7); ctx.arc(wx + 7, wy + 7, 7, Math.PI, 0); ctx.lineTo(wx + 14, wy + 28); ctx.fill();
+  }
+  ctx.fillStyle = '#e9e1c8'; ctx.beginPath(); ctx.moveTo(x + 66, gy); ctx.lineTo(x + 66, gy - 40); ctx.arc(x + 90, gy - 40, 24, Math.PI, 0); ctx.lineTo(x + 114, gy); ctx.fill();
+  ctx.fillStyle = '#3b2a22'; ctx.beginPath(); ctx.moveTo(x + 70, gy); ctx.lineTo(x + 70, gy - 40); ctx.arc(x + 90, gy - 40, 20, Math.PI, 0); ctx.lineTo(x + 110, gy); ctx.fill();
+  ctx.fillStyle = '#c8bfa5'; ctx.fillRect(x + 56, gy - 6, 68, 6);
+}
+function drawOffice(x, gy) {           // glass office building
+  const w = 150, top = gy - 200;
+  ctx.fillStyle = '#5c7187'; ctx.fillRect(x, top, w, gy - top);
+  for (let y = top + 8; y < gy - 34; y += 18) for (let i = 0; i < 7; i++) {
+    const lit = hash(i, y) > 0.72;
+    ctx.fillStyle = lit ? '#ffe6a8' : '#8fb2cc'; ctx.fillRect(x + 8 + i * 20, y, 16, 12);
+    ctx.fillStyle = 'rgba(255,255,255,0.25)'; ctx.fillRect(x + 8 + i * 20, y, 5, 12);
+  }
+  ctx.fillStyle = '#3e4a58'; ctx.fillRect(x - 3, top - 5, w + 6, 6); ctx.fillRect(x, gy - 34, w, 4);
+  ctx.fillStyle = '#9fc4dd'; ctx.fillRect(x + 50, gy - 30, 50, 30);
+  ctx.strokeStyle = '#3e4a58'; ctx.lineWidth = 2; ctx.strokeRect(x + 50, gy - 30, 50, 30); ctx.beginPath(); ctx.moveTo(x + 75, gy - 30); ctx.lineTo(x + 75, gy); ctx.stroke();
+}
+function drawStage(x, gy) {            // a small open-air concert
+  const w = 250, deck = gy - 34, roof = gy - 130;
+  for (let i = 0; i < 4; i++) {                                     // light beams
+    const a = Math.sin(time * 1.3 + i * 1.7) * 0.5, sx = x + 30 + i * 63;
+    ctx.fillStyle = ['rgba(255,80,160,0.16)', 'rgba(90,200,255,0.16)', 'rgba(255,220,90,0.16)', 'rgba(150,110,255,0.16)'][i];
+    ctx.beginPath(); ctx.moveTo(sx, roof + 8); ctx.lineTo(sx + Math.sin(a) * 160 - 26, roof - 150); ctx.lineTo(sx + Math.sin(a) * 160 + 26, roof - 150); ctx.fill();
+  }
+  ctx.fillStyle = '#2b2d36'; ctx.fillRect(x, roof, 8, gy - roof); ctx.fillRect(x + w - 8, roof, 8, gy - roof); ctx.fillRect(x, roof, w, 10);
+  ctx.strokeStyle = '#4a4d5a'; ctx.lineWidth = 1;
+  for (let i = 0; i < w; i += 10) { ctx.beginPath(); ctx.moveTo(x + i, roof); ctx.lineTo(x + i + 10, roof + 10); ctx.stroke(); }
+  ctx.fillStyle = '#1c1d24'; ctx.fillRect(x + 8, roof + 10, w - 16, deck - roof - 10);
+  for (let i = 0; i < 6; i++) { ctx.fillStyle = Math.floor(time * 4 + i) % 3 ? '#ffe9a0' : '#ff7ab0'; ctx.fillRect(x + 22 + i * 40, roof + 10, 8, 5); }
+  ctx.fillStyle = '#121318';                                       // band
+  const b = Math.abs(Math.sin(time * 6)) * 2;
+  ctx.fillRect(x + 60, deck - 34 - b, 10, 26); ctx.beginPath(); ctx.arc(x + 65, deck - 40 - b, 6, 0, 7); ctx.fill();
+  ctx.fillRect(x + 56, deck - 22, 26, 4);                           // guitar
+  ctx.fillRect(x + 120, deck - 36, 10, 28); ctx.beginPath(); ctx.arc(x + 125, deck - 42, 6, 0, 7); ctx.fill();
+  ctx.fillStyle = '#6a6d7a'; ctx.fillRect(x + 131, deck - 44, 2, 44);  // mic stand
+  ctx.fillStyle = '#121318'; ctx.beginPath(); ctx.arc(x + 190, deck - 12, 14, 0, 7); ctx.fill(); ctx.fillRect(x + 186, deck - 44 + b, 10, 20);
+  ctx.beginPath(); ctx.arc(x + 191, deck - 49 + b, 6, 0, 7); ctx.fill();
+  ctx.fillStyle = '#3a3c48'; ctx.fillRect(x, deck, w, gy - deck);
+  ctx.fillStyle = '#20222b';                                        // crowd
+  for (let i = 0; i < 12; i++) {
+    const cx = x + 10 + i * 21, h = Math.max(0, Math.sin(time * 6 + i * 1.3)) * 4;
+    ctx.beginPath(); ctx.arc(cx, gy - 30 - h, 7, 0, 7); ctx.fill(); ctx.fillRect(cx - 8, gy - 24 - h, 16, 24 + h);
+    if (i % 3 === 1) ctx.fillRect(cx + 4, gy - 52 - h, 3, 18);
+  }
+}
+function drawPub(x, gy, p) {           // the friends' pub: green front, warm windows, three pints
+  const w = 210, top = gy - 120;
+  ctx.fillStyle = '#1f4a36'; ctx.fillRect(x, top, w, gy - top);
+  ctx.fillStyle = '#163627'; ctx.fillRect(x - 4, top - 4, w + 8, 26);
+  ctx.fillStyle = '#e8c25a'; ctx.font = 'bold 13px Georgia, serif'; ctx.textAlign = 'center'; ctx.fillText('THE PUB', x + w / 2, top + 13); ctx.textAlign = 'left';
+  for (const wx of [x + 14, x + 140]) {
+    ctx.fillStyle = '#ffd27a'; ctx.fillRect(wx, top + 34, 56, 50);
+    ctx.fillStyle = 'rgba(160,80,20,0.35)'; ctx.fillRect(wx, top + 64, 56, 20);
+    ctx.strokeStyle = '#163627'; ctx.lineWidth = 3; ctx.strokeRect(wx, top + 34, 56, 50);
+    ctx.beginPath(); ctx.moveTo(wx + 28, top + 34); ctx.lineTo(wx + 28, top + 84); ctx.moveTo(wx, top + 59); ctx.lineTo(wx + 56, top + 59); ctx.stroke();
+  }
+  ctx.fillStyle = '#5a3a22'; ctx.fillRect(x + 84, top + 36, 42, gy - top - 36);
+  ctx.fillStyle = '#e8c25a'; ctx.fillRect(x + 118, gy - 46, 3, 3);
+  const tx = x + 3.2 * T;                                         // barrel table with pints
+  ctx.fillStyle = '#7a4e2a'; ctx.fillRect(tx - 14, gy - 30, 28, 30); ctx.fillStyle = '#4b2f18'; ctx.fillRect(tx - 14, gy - 22, 28, 3); ctx.fillRect(tx - 14, gy - 10, 28, 3);
+  ctx.fillStyle = '#8a5c34'; ctx.fillRect(tx - 18, gy - 33, 36, 4);
+  for (let i = 0; i < 3; i++) {
+    if (i === 2 && p.drunk) continue;
+    const gx = tx - 13 + i * 10;
+    ctx.fillStyle = '#d98a1c'; ctx.fillRect(gx, gy - 45, 6, 12); ctx.fillStyle = '#fff6e0'; ctx.fillRect(gx, gy - 47, 6, 3);
+  }
+}
+function drawPickup(x, y, item) {
+  ctx.fillStyle = 'rgba(255,240,160,0.3)'; ctx.beginPath(); ctx.arc(x, y, 14 + Math.sin(time * 5) * 2, 0, 7); ctx.fill();
+  if (item === 'cap') drawCap(x, y + 4, 1.4);
+  else drawBadge(x, y, 1.6);
+}
+function drawCap(x, y, k = 1) {        // graduation cap; y = bottom of the cap
+  ctx.fillStyle = '#16171c'; ctx.fillRect(x - 4 * k, y - 3 * k, 8 * k, 3 * k);
+  ctx.beginPath(); ctx.moveTo(x - 8 * k, y - 4 * k); ctx.lineTo(x, y - 6.5 * k); ctx.lineTo(x + 8 * k, y - 4 * k); ctx.lineTo(x, y - 1.5 * k); ctx.fill();
+  ctx.fillStyle = '#f2c230'; ctx.fillRect(x + 5 * k, y - 4 * k, 1 * k, 5 * k); ctx.fillRect(x + 4.5 * k, y + 1 * k, 2 * k, 1.5 * k);
+}
+function drawBadge(x, y, k = 1) {      // work badge on a lanyard; y = top of the card
+  ctx.fillStyle = '#2f6fd6'; ctx.fillRect(x - 3 * k, y - 6 * k, 1 * k, 6 * k); ctx.fillRect(x + 2 * k, y - 6 * k, 1 * k, 6 * k);
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(x - 2.5 * k, y, 5 * k, 6 * k);
+  ctx.fillStyle = '#2f6fd6'; ctx.fillRect(x - 2.5 * k, y, 5 * k, 1.5 * k);
+  ctx.fillStyle = '#9aa3ad'; ctx.fillRect(x - 1.5 * k, y + 2.5 * k, 3 * k, 1 * k);
+}
+function drawPops() {
+  for (const q of pops) {
+    const a = clamp(Math.min(q.t / 0.2, (2.2 - q.t) / 0.5), 0, 1);
+    ctx.globalAlpha = a; bigText(q.text, q.x - cam.x, q.y - cam.y - q.t * 18, 16, '#fff', P.textShadow); ctx.globalAlpha = 1;
+  }
 }
 function drawNpc(x, gy, p) {
   const im = npcImgs[p.sprite];
@@ -1525,6 +1658,11 @@ function drawPlayer(p) {
       ctx.drawImage(tintCan, -w / 2, -h, w, h);
     } else ctx.drawImage(S.base, f * fw, 0, fw, fh, -w / 2, -h, w, h);
   } else { ctx.fillStyle = p.i ? '#a066ff' : '#ffaa22'; ctx.fillRect(-12, -44, 24, 44); }
+  { // things picked up along the way (sprites: head top at y 5 for the tall one; shoulders at 19 / 22)
+    const bob = p.hugging ? 0 : (f === 2 || f === 4 ? -1 : 0), k = h / 48;
+    if (worn.cap === p.i) drawCap(1 + (p.hugging ? 1 : 0), (-48 + 6 + bob) * k, 1);
+    if (worn.badge === p.i && !p.hugging) drawBadge(-1, (-48 + 30 + bob) * k, 1);
+  }
   ctx.restore();
   if (state === 'play' && (playT < 7 || p.blink > 0)) {
     ctx.fillStyle = p.i ? '#b48cff' : '#ffb340';
@@ -1554,6 +1692,7 @@ function drawParticles() {
   for (const q of particles) {
     const x = q.x - cam.x, y = q.y - cam.y;
     if (q.coin) { drawCoin(x - 8, y - 12, time * 3); continue; }
+    if (q.note) { ctx.globalAlpha = Math.min(1, q.life); smallText(q.life > 0.8 ? '♪' : '♫', x, y, 16, '#fff3c4', 'center'); ctx.globalAlpha = 1; continue; }
     if (q.heart) {
       ctx.globalAlpha = Math.min(1, q.life * 1.5); ctx.fillStyle = '#ff4d6d';
       heart(x, y, q.size * (1 + Math.sin(time * 9) * 0.08)); ctx.globalAlpha = 1; continue;
@@ -1730,6 +1869,7 @@ function draw() {
     for (const e of enemies) drawEnemy(e);
     for (const p of players) drawPlayer(p);
     drawParticles();
+    drawPops();
   }
   ctx.restore();
   drawHUD();
@@ -1760,7 +1900,7 @@ window.__G = {
   get state() { return state; }, get players() { return players; }, get crate() { return crate; }, get cam() { return cam; },
   get revealT() { return revealT; }, setReveal, start: startGame, step: n => { for (let i = 0; i < n; i++) update(STEP); draw(); },
   crateHit: i => crateHit(players[i]), keys, tile, solid,
-  get sail() { return sail; }, get sailed() { return sailed; }, gateOpen, keepTogether, get fade() { return fade; },
+  get sail() { return sail; }, get sailed() { return sailed; }, get worn() { return worn; }, get props() { return props; }, gateOpen, keepTogether, get fade() { return fade; },
   get caption() { return capCur; }, GATES, GOAL, SEA, ISLES, windAt, angDiff, board: () => board, arrive: () => arrive, groundTop, get score() { return score; }, get palT() { return palT; },
 };
 })();

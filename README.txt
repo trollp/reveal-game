@@ -36,9 +36,13 @@ THE GAME – Botond & Nika's story, about 3–5 minutes
       plates are pressed at the same time.
   1. Two homes: Botond starts at the Hungarian flag, Nika at the Ukrainian.
      The path leads to Stockholm (orange gate).
-  2. Sjöviksbacken, Liljeholmen: their first home by the lake. A high wall
-     with a tunnel: one climbs up to the green plate, the other walks through.
-  3. The harbour: Bálint and Peti wait next to Courage. The purple gate,
+  2. Sjöviksbacken, Liljeholmen: their first home by the lake. Then the
+     university (only Botond can take the PhD cap, and he wears it from then
+     on), the office (only Nika can take the work badge) and an open-air
+     concert. A high wall with a tunnel: one climbs up to the green plate,
+     the other walks through.
+  3. The harbour: Bálint and Peti wait outside the pub next to Courage;
+     the third pint on the table is Botond's. The purple gate,
      then BOTH walk to the end of the dock and they set sail.
   4. Sailing to Ekholmen (top-down, real wind):
        Botond  A / D        steer

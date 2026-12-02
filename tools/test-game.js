@@ -115,6 +115,7 @@ ok(!G.gateOpen.Q && G.players.every(p => p.x > 38 * T), 'both through, the gate 
 // --- puzzle 2: boost onto the wall, hold the plate, the other walks through the tunnel
 runRight(1e9, 40);
 ok(G.players.every(p => p.x < 88 * T), 'puzzle 2: running alone does not get past the wall');
+ok(G.worn.cap === 0 && G.worn.badge === 1, 'on the way: Botond got his PhD cap, Nika her work badge');
 walkTo(1, 80 * T);
 { // a single jump is not enough
   const p = G.players[0]; walkTo(0, 85.5 * T);
@@ -204,5 +205,20 @@ ok(E.G.groundTop(87) === 14 * T && E.G.groundTop(119) === 14 * T && E.G.groundTo
 let gapW = 0; for (let x = 147; x < 164; x++) if (!E.G.solid(T0(x, 14))) gapW++;
 ok(gapW >= 15, `the sea is too wide to jump (${gapW} tiles)`);
 
+// ------------------------------------------------------- milestones
+{
+  const E2 = makeEnv({ 'bigReveal.choice': 'A' }), G2 = E2.G; E2.tap('Space'); G2.step(10);
+  const cap = G2.props.find(p => p.item === 'cap'), [b, n] = G2.players;
+  const put = (q, wx) => { q.x = wx - q.w / 2; q.y = G2.groundTop(Math.floor(wx / T)) - q.h - 1; q.vx = q.vy = 0; };
+  put(b, cap.wx - 4 * T); put(n, cap.wx + 16); G2.step(20);
+  ok(!cap.taken, 'Nika cannot take the PhD cap');
+  put(n, cap.wx - 4 * T); put(b, cap.wx + 16); G2.step(20);
+  ok(cap.taken && G2.worn.cap === 0, 'Botond can');
+  const pub = G2.props.find(p => p.type === 'pub');
+  put(n, pub.wx + 3.2 * T); put(b, pub.wx - 3 * T); G2.step(20);
+  ok(!pub.drunk, 'the third pint waits for Botond');
+  put(b, pub.wx + 3.2 * T); G2.step(30);
+  ok(pub.drunk, 'Botond takes it: egészségedre!');
+}
 console.log(fails ? `\n${fails} FAILED` : '\nall passed');
 process.exit(fails ? 1 : 0);
