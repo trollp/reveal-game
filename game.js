@@ -1073,6 +1073,8 @@ const ISLES = [
 ];
 const GATES = [[650, 240], [1250, 1070], [1850, 600], [2450, 300], [3050, 1000], [3650, 600]];
 const GOAL = { x: 3950, y: 620 };
+const SAUNA = { x: 4035, y: 655 };   // on Ekholmen's western shore
+const NIGHT_AT = 1, NIGHT_LEN = 2.6, STAR_AT = 4.4, STAR_LEN = 1.7, LEAVE_AT = 7.6;
 let sail = null;
 const angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 function windAt(x, y, t) {             // true wind: slow shifts plus gusts drifting downwind
@@ -1187,9 +1189,11 @@ function updateSail(dt) {
     }
     if (Math.hypot(s.x - GOAL.x, s.y - GOAL.y) < 85) { s.phase = 'anchor'; s.at = 0; SFX.lamp(); }
   } else {
-    if (s.at > 1.6 && !s.starP) s.starP = { x0: s.cam.x + VW * rnd(0.55, 0.8), y0: s.cam.y + rnd(30, 70), t: 0 };
+    // day turns to night, the stars come out, and one falls
+    s.night = clamp((s.at - NIGHT_AT) / NIGHT_LEN, 0, 1);
+    if (s.at > STAR_AT && !s.starP) { s.starP = { x0: VW * 0.86, y0: 50, t: 0 }; tone(2093, 1.2, 'triangle', 0.025, 1568); }
     if (s.starP) s.starP.t += dt;
-    if (s.at > 4.6 && !fade) startFade(arriveRonninge, 'You got your own home.', null, 2.4);
+    if (s.at > LEAVE_AT && !fade) startFade(arriveRonninge, 'You got your own home.', null, 2.4);
   }
   // wake, wind streaks, effects
   s.wakeT -= dt;
@@ -1252,6 +1256,7 @@ function drawSail() {
       ctx.fillStyle = '#3f8a44'; ctx.beginPath(); ctx.arc(tx - 2, ty - 2, 4, 0, 7); ctx.fill();
     }
   }
+  drawSauna(SAUNA.x - cx, SAUNA.y - cy);
   for (const isl of ISLES) if (isl.name) {
     const [x, y] = isl.parts[0];
     if (vis(x, y, 200)) { ctx.font = 'italic bold 18px "Segoe UI", sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillText(isl.name, x - cx + 1, y - cy - 150 + 2); ctx.fillStyle = '#fff'; ctx.fillText(isl.name, x - cx, y - cy - 150); ctx.textAlign = 'left'; }
@@ -1262,15 +1267,54 @@ function drawSail() {
   buoy(GOAL.x, GOAL.y, '#d6342c');
   drawBoatTop(s.x - cx, s.y - cy, s);
   for (const f of s.fx) { ctx.globalAlpha = Math.min(1, f.life * 2); ctx.fillStyle = f.col; ctx.fillRect(f.x - cx - 2, f.y - cy - 2, 4, 4); ctx.globalAlpha = 1; }
-  if (s.starP && s.starP.t < 0.9) {      // a shooting star, there and gone
-    const p = s.starP, u = p.t / 0.9, x = p.x0 - cx - u * 220, y = p.y0 - cy + u * 90;
-    ctx.globalAlpha = Math.sin(u * Math.PI);
-    const tr = ctx.createLinearGradient(x, y, x + 60, y - 25); tr.addColorStop(0, 'rgba(255,250,220,0.9)'); tr.addColorStop(1, 'rgba(255,250,220,0)');
-    ctx.strokeStyle = tr; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 60, y - 25); ctx.stroke();
-    ctx.fillStyle = '#fffbe6'; ctx.beginPath(); ctx.arc(x, y, 2.5, 0, 7); ctx.fill();
+  if (s.night > 0) drawNight(s, cx, cy);
+  else drawSailHUD();
+}
+function drawSauna(x, y) {           // top-down: wooden hut, gable roof, chimney, little jetty
+  if (x < -80 || x > VW + 80 || y < -80 || y > VH + 80) return;
+  ctx.fillStyle = '#9a7048'; ctx.fillRect(x - 58, y - 4, 40, 9);                          // jetty
+  ctx.fillStyle = '#7a5434'; for (let i = 0; i < 40; i += 5) ctx.fillRect(x - 58 + i, y - 4, 1, 9);
+  ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(x - 15, y - 9, 34, 26);
+  ctx.fillStyle = '#6e4428'; ctx.fillRect(x - 18, y - 12, 34, 13);                         // roof, two slopes
+  ctx.fillStyle = '#5a3620'; ctx.fillRect(x - 18, y + 1, 34, 13);
+  ctx.fillStyle = '#3d2414'; ctx.fillRect(x - 18, y, 34, 2);
+  ctx.fillStyle = '#4a4a4a'; ctx.fillRect(x + 6, y - 9, 6, 6);                             // chimney
+  for (let i = 0; i < 4; i++) {                                                             // smoke drifting downwind
+    const u = (time * 0.35 + i / 4) % 1, d = u * 40;
+    ctx.fillStyle = `rgba(230,230,230,${0.45 * (1 - u)})`;
+    ctx.beginPath(); ctx.arc(x + 9 + Math.cos(SEA.windTo) * d, y - 6 + Math.sin(SEA.windTo) * d, 3 + u * 6, 0, 7); ctx.fill();
+  }
+}
+// Night at Ekholmen: dark blue, stars, warm windows, and a falling star
+const shash = (x, y) => { let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };   // well-spread
+function drawNight(s, cx, cy) {
+  const n = s.night, hash = shash;
+  ctx.fillStyle = `rgba(5,12,40,${0.74 * n})`; ctx.fillRect(0, 0, VW, VH);
+  for (let i = 0; i < 140; i++) {
+    const x = hash(i, 91) * VW, y = hash(i, 37) * VH, tw = 0.65 + 0.35 * Math.sin(time * (1.5 + hash(i, 5) * 2) + i);
+    ctx.globalAlpha = n * tw * (0.6 + hash(i, 13) * 0.4); ctx.fillStyle = '#fffbe8';
+    const r = hash(i, 71) > 0.75 ? 2 : 1; ctx.fillRect(x, y, r, r);
+    if (hash(i, 71) > 0.95) { ctx.fillRect(x - 2, y + 0.5, 6, 1); ctx.fillRect(x + 0.5, y - 2, 1, 6); }   // a few bright ones
+  }
+  ctx.globalAlpha = n;
+  const glow = (x, y, r) => { const g = ctx.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, 'rgba(255,190,100,0.55)'); g.addColorStop(1, 'rgba(255,190,100,0)'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); };
+  glow(SAUNA.x - cx - 18, SAUNA.y - cy, 26); ctx.fillStyle = '#ffd38a'; ctx.fillRect(SAUNA.x - cx - 19, SAUNA.y - cy - 3, 2, 6);
+  glow(s.x - cx, s.y - cy, 22);
+  ctx.globalAlpha = 1;
+  if (s.starP && s.starP.t < STAR_LEN) {     // the falling star
+    const p = s.starP, u = p.t / STAR_LEN, e = u * (2 - u);
+    const x = p.x0 - e * 380, y = p.y0 + e * 150, a = Math.sin(Math.min(1, u * 1.15) * Math.PI);
+    const len = 150 * (0.4 + 0.6 * Math.min(1, u * 3));
+    ctx.globalAlpha = a;
+    const tr = ctx.createLinearGradient(x, y, x + len, y - len * 0.39);
+    tr.addColorStop(0, 'rgba(255,250,225,1)'); tr.addColorStop(1, 'rgba(255,250,225,0)');
+    ctx.strokeStyle = tr; ctx.lineWidth = 3; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + len, y - len * 0.39); ctx.stroke(); ctx.lineCap = 'butt';
+    const g = ctx.createRadialGradient(x, y, 0, x, y, 14); g.addColorStop(0, 'rgba(255,250,225,0.9)'); g.addColorStop(1, 'rgba(255,250,225,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, 14, 0, 7); ctx.fill();
+    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(x, y, 3, 0, 7); ctx.fill();
     ctx.globalAlpha = 1;
   }
-  drawSailHUD();
 }
 function drawBoatTop(x, y, s) {
   const hull = k => { ctx.beginPath(); ctx.moveTo(26 * k, 0); ctx.quadraticCurveTo(10 * k, -12 * k, -18 * k, -9 * k); ctx.lineTo(-20 * k, 0); ctx.lineTo(-18 * k, 9 * k); ctx.quadraticCurveTo(10 * k, 12 * k, 26 * k, 0); ctx.closePath(); };

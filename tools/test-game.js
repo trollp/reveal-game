@@ -174,8 +174,10 @@ for (const c of ['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight']) E.hold(c, false);
 ok(G.sail && G.sail.phase === 'anchor', `sailed to Ekholmen in ${st.toFixed(0)}s, all ${G.sail && G.sail.gate} marks passed, ${bumps} bumps`);
 ok(st < G.ASSIST_AFTER, `a good crew makes it before the helping current kicks in (${G.ASSIST_AFTER}s)`);
 ok(!G.caption || !/favourite/.test(G.caption.text + (G.caption.sub || '')), 'no caption at Ekholmen');
-G.step(120 * 2.5);
-ok(G.sail && G.sail.starP, 'a shooting star crosses the sky, once');
+G.step(120 * 3.8);
+ok(G.sail && G.sail.night === 1 && !G.sail.starP && !G.fade, 'night falls at Ekholmen first');
+G.step(120 * 1.2);
+ok(G.sail && G.sail.starP && !G.fade, 'then a star falls in the starry night, before moving on');
 let w = 0; while ((G.state === 'sail' || G.fade) && w < 120 * 15) { G.step(1); w++; }
 ok(G.state === 'play' && G.sailed, 'arrived in Rönninge');
 ok(G.players.every(p => Math.abs(p.x - G.arrive().wx) < 80), 'both players on the Rönninge jetty');
