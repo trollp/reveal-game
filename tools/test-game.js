@@ -83,6 +83,8 @@ function walkTo(i, x, maxSec = 8) {
   for (let t = 0; t < maxSec && Math.abs(ctr(p) - x) > 6; t += 1 / 120) {
     const d = x - ctr(p);
     E.hold(k.r, d > 6 && !(p.vx > 0 && d < 12)); E.hold(k.l, d < -6 && !(p.vx < 0 && d > -12));
+    const ahead = Math.floor((d > 0 ? p.x + p.w + 4 : p.x - 4) / T), row = Math.floor((p.y + p.h - 8) / T);
+    E.hold(k.j, Math.abs(d) > 20 && G.solid(G.tile(ahead, row)));     // hop up a step in the way
     step(1);
   }
   release(); step(30);
@@ -265,11 +267,17 @@ ok(gapW >= 15, `the sea is too wide to jump (${gapW} tiles)`);
   const E3 = makeEnv({ 'bigReveal.choice': 'A' }), G3 = E3.G; E3.tap('Space'); G3.step(10);
   const [b, n] = G3.players;
   const put = (q, wx) => { q.x = wx - q.w / 2; q.y = G3.groundTop(Math.floor(wx / T)) - q.h - 1; q.vx = q.vy = 0; };
-  put(b, 85 * T); put(n, 95 * T); G3.step(30);      // one went over without holding the plate
+  put(b, 85 * T); put(n, 93.9 * T); G3.step(30);    // one went over without holding the plate
   ok(!G3.gateOpen.R, 'wall: one on each side, tunnel closed');
-  put(n, 93.5 * T); G3.step(20);
-  ok(G3.gateOpen.R, 'the one on the far side opens the tunnel from there');
-  for (let i = 0; i < 240 && b.x < 92 * T; i++) { E3.hold('KeyD', true); G3.step(1); }
+  const hold = (keys, n) => { keys.forEach(c => E3.hold(c, true)); G3.step(n); keys.forEach(c => E3.hold(c, false)); };
+  E3.hold('ArrowUp', true); G3.step(14); E3.hold('ArrowLeft', true); G3.step(14); E3.hold('ArrowLeft', false); E3.hold('ArrowUp', false); G3.step(40);
+  ok(n.ground && Math.abs(n.y + n.h - 11 * T) < 2, 'from the far side, the lower stone can be climbed alone');
+  E3.hold('ArrowUp', true); G3.step(10); E3.hold('ArrowLeft', true); G3.step(25); E3.hold('ArrowLeft', false); E3.hold('ArrowUp', false); G3.step(40);
+  ok(n.ground && Math.abs(n.y + n.h - 9 * T) < 2, 'and from it, the top of the wall');
+  for (let i = 0; i < 300 && Math.abs(n.x + n.w / 2 - 90.5 * T) > 6; i++) { const d = 90.5 * T - (n.x + n.w / 2); E3.hold('ArrowLeft', d < -6); E3.hold('ArrowRight', d > 6); G3.step(1); }
+  E3.hold('ArrowLeft', false); E3.hold('ArrowRight', false); G3.step(20);
+  ok(G3.gateOpen.R, 'the plate on top opens the tunnel for the one left behind');
+  for (let i = 0; i < 240 && b.x < 91.5 * T; i++) { E3.hold('KeyD', true); G3.step(1); }
   E3.hold('KeyD', false);
   ok(b.x > 91 * T, 'and the other walks through: nobody is stuck');
 }
