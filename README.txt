@@ -8,12 +8,16 @@ HOW TO RUN (Windows)
   No internet needed.
 
 BEFORE GUESTS ARRIVE
-  - On the title screen press O  -> operator menu.
+  - On the title screen HOLD O for 2 seconds -> operator menu.
+    (A quick tap does nothing, so guests can't open it by accident.)
   - Press 1 (A = pink) or 2 (B = blue). Press P to preview the colours.
+    The choice is saved in this browser, so it survives a reload or a
+    crash. Press C in the operator menu to clear it after the party.
   - Press a button on controller 1, then controller 2 – check they show as
     Player 1 / Player 2 and the live input test reacts.
   - Press Esc. The title screen now shows "PRESS JUMP TO START" and nothing
     reveals which option was chosen.
+  - Until a choice is made the game cannot start and the crate cannot open.
 
 CONTROLS
   Player 1: A / D move, W or Space jump
@@ -29,8 +33,8 @@ THE GAME
 
 FILES YOU CAN EDIT (Notepad is fine)
   config.js   – reveal texts, colours, music, crate rule
-  level.js    – the level map (or press F2 in the game for the editor;
-                Ctrl+S in the editor downloads a new level.js)
+  level.js    – the level map (or press F2 in the operator menu for the
+                editor; Ctrl+S in the editor downloads a new level.js)
   assets/player1.png, assets/player2.png – the characters
 
 REPLACING THE CHARACTERS

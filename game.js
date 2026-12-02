@@ -357,7 +357,7 @@ function updateEnemy(e, dt) {
 
 // ------------------------------------------------------------------ crate
 function crateHit(p) {
-  if (!crate || crate.state !== 'closed') return;
+  if (!crate || crate.state !== 'closed' || !reveal) return;   // never open without a chosen answer
   crate.bump = 0.25; SFX.bump();
   const now = time, w = C.crateTogetherWindow || 0;
   if (!crate.hits[p.i]) SFX.lamp();
@@ -366,7 +366,15 @@ function crateHit(p) {
   sparkle(crate.x + (p.i ? crate.w * 0.75 : crate.w * 0.25), crate.y + crate.h);
   if (crate.hits[0] && crate.hits[1]) startReveal();
 }
-let reveal = null;               // 'A' | 'B' chosen by operator
+// 'A' | 'B' chosen by the operator. Saved in this browser so an accidental
+// reload in front of the guests doesn't need the operator menu again.
+const STORE_KEY = 'bigReveal.choice';
+let reveal = null;
+try { const v = localStorage.getItem(STORE_KEY); if (v === 'A' || v === 'B') reveal = v; } catch (e) { }
+function setReveal(v) {
+  reveal = v;
+  try { if (v) localStorage.setItem(STORE_KEY, v); else localStorage.removeItem(STORE_KEY); } catch (e) { }
+}
 let revealT = -1;                // time since crate burst
 function startReveal() {
   crate.state = 'drumroll'; crate.t = 0;
@@ -376,7 +384,7 @@ function startReveal() {
 function burstCrate() {
   crate.state = 'open'; revealT = 0;
   for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 3; dx++) grid[crate.ty + dy][crate.tx + dx] = '.';
-  palFrom = 'N'; palTo = reveal || 'A'; palT = 0;
+  palFrom = 'N'; palTo = reveal; palT = 0;
   SFX.burst(); setTimeout(SFX.fanfare, 350);
   if (C.revealMusic) setTimeout(() => playMusic(C.revealMusic), 600);
   const cx = crate.x + crate.w / 2, cy = crate.y + crate.h / 2;
@@ -445,7 +453,7 @@ function updateCamera(dt, snap) {
 }
 
 // ----------------------------------------------------------------- states
-let state = 'title', time = 0, playT = 0, opMsg = '', previewOn = false;
+let state = 'title', time = 0, playT = 0, opMsg = '', previewOn = false, opHold = 0;
 let editor = { tile: '#', dirty: false, hover: null, mouseDown: 0, from: 'title' };
 function startGame() {
   buildWorld();
@@ -466,15 +474,20 @@ function update(dt) {
   pollInput();
   const kp = c => pressedKeys.has(c);
   if (kp('KeyF') && state !== 'editor') { if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => { }); else document.exitFullscreen(); }
-  if (kp('F2')) { if (state === 'editor') leaveEditor(); else enterEditor(); }
+  // the level editor is only reachable from the operator menu
+  if (kp('F2')) { if (state === 'editor') leaveEditor(); else if (state === 'operator') enterEditor(); }
 
   if (state === 'title') {
-    if (kp('KeyO')) state = 'operator';
+    // operator menu: HOLD O for 2 seconds (a stray tap must never show the answer)
+    opHold = keys.has('KeyO') ? opHold + dt : 0;
+    if (opHold >= 2) { opHold = 0; state = 'operator'; }
     else if ((inp[0].start || inp[1].start || anyPadPress) && reveal) startGame();
     for (const p of players) { p.vy = Math.min(p.vy + GRAV * dt, MAXFALL); moveBody(p, dt); }
   } else if (state === 'operator') {
-    if (kp('Digit1') || kp('Numpad1')) { reveal = 'A'; opMsg = 'Reveal set to A'; SFX.lamp(); }
-    if (kp('Digit2') || kp('Numpad2')) { reveal = 'B'; opMsg = 'Reveal set to B'; SFX.lamp(); }
+    if (kp('Digit1') || kp('Numpad1')) { setReveal('A'); opMsg = 'Reveal set to A (saved)'; SFX.lamp(); }
+    if (kp('Digit2') || kp('Numpad2')) { setReveal('B'); opMsg = 'Reveal set to B (saved)'; SFX.lamp(); }
+    if (kp('KeyC')) { setReveal(null); previewOn = false; palFrom = palTo = 'N'; palT = 1; opMsg = 'Reveal cleared'; }
+    if (previewOn && reveal) palTo = reveal;
     if (kp('KeyR')) { padSlot[0] = padSlot[1] = null; opMsg = 'Controllers unassigned – press a button on pad 1, then pad 2'; }
     if (kp('KeyP')) { previewOn = !previewOn; palFrom = 'N'; palTo = reveal || 'A'; palT = previewOn ? 1 : 0; }
     if (kp('Escape') || kp('KeyO')) { previewOn = false; state = 'title'; palFrom = palTo = 'N'; palT = 1; opMsg = ''; }
@@ -519,8 +532,11 @@ function enterEditor() {
   coins = []; enemies = []; crate = null; confetti = [];
 }
 function leaveEditor() {
-  state = 'play'; cv.classList.remove('editing');
+  cv.classList.remove('editing');
   mapRows = grid.map(r => r.join(''));
+  // no answer chosen yet: go back to the operator menu instead of a test run
+  if (!reveal) { toTitle(); state = 'operator'; opMsg = 'Choose 1 or 2 before test-playing'; return; }
+  state = 'play';
   const cx = cam.x;
   buildWorld();
   players = [makePlayer(0), makePlayer(1)];
@@ -830,7 +846,7 @@ function drawTitle() {
   smallText(C.subtitle, VW / 2, 170, 18, '#fff', 'center');
   if (reveal) {
     if (Math.floor(time * 2) % 2) bigText('PRESS JUMP TO START', VW / 2, 260, 24, '#ffe14a', '#5a3a00');
-  } else smallText('Setup needed – press O', VW - 12, VH - 12, 12, 'rgba(255,255,255,0.7)', 'right');
+  } else smallText('Setup needed – hold O', VW - 12, VH - 12, 12, 'rgba(255,255,255,0.7)', 'right');
   smallText('P1: A/D + W      P2: ←/→ + ↑      Controllers: press any button to join', VW / 2, 300, 14, '#fff', 'center');
   smallText('F = fullscreen', 12, VH - 12, 11, 'rgba(255,255,255,0.6)');
 }
@@ -841,7 +857,7 @@ function drawOperator() {
   const line = (t, c = '#fff', s = 15) => { smallText(t, 64, y, s, c); y += s + 10; };
   line('OPERATOR SETUP  (guests should not watch this screen)', '#ffd84a', 17);
   line('Reveal:  ' + (reveal ? (reveal + '  –  "' + C.revealText[reveal] + '"') : 'NOT SET'), reveal ? '#7dff8a' : '#ff7d7d', 16);
-  line('Press 1 = A (pink)      2 = B (blue)      P = preview colours');
+  line('Press 1 = A (pink)    2 = B (blue)    P = preview colours    C = clear');
   y += 6;
   line('CONTROLLERS', '#ffd84a');
   const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
@@ -914,8 +930,6 @@ mapRows = parseLevel(window.LEVEL);
 buildWorld();
 players = [makePlayer(0), makePlayer(1)];
 updateCamera(0, true);
-const qs = new URLSearchParams(location.search);
-if (qs.get('reveal') === 'A' || qs.get('reveal') === 'B') reveal = qs.get('reveal');
 
 let last = performance.now(), acc = 0;
 function frame(now) {
@@ -929,7 +943,7 @@ requestAnimationFrame(frame);
 // hooks for automated testing
 window.__G = {
   get state() { return state; }, get players() { return players; }, get crate() { return crate; }, get cam() { return cam; },
-  get revealT() { return revealT; }, setReveal: r => reveal = r, start: startGame, step: n => { for (let i = 0; i < n; i++) update(STEP); draw(); },
+  get revealT() { return revealT; }, setReveal, start: startGame, step: n => { for (let i = 0; i < n; i++) update(STEP); draw(); },
   crateHit: i => crateHit(players[i]), keys, tile, solid, get score() { return score; }, get palT() { return palT; },
 };
 })();
