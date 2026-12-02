@@ -42,7 +42,7 @@ window.PROPS = [
   {"type": "caption", "x": 50, "text": "Your first home together:", "sub": "Sjöviksbacken, Liljeholmen"},
   {"type": "apartment", "x": 53},
   {"type": "sign", "x": 114, "text": "HARBOUR", "style": "wood"},
-  {"type": "caption", "x": 114, "text": "Botond, you bought a sailboat with Bálint & Peti:", "sub": "Courage"},
+  {"type": "caption", "x": 114, "text": "Botond, you got a sailboat:", "sub": "Courage"},
   {"type": "npc", "x": 133, "sprite": "assets/npc_balint.png"},
   {"type": "npc", "x": 136, "sprite": "assets/npc_peti.png"},
   {"type": "boat", "x": 147, "at": "harbour"},

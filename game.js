@@ -955,7 +955,7 @@ function startSail() {
     cam: { x: 0, y: 0 }, bumpT: 0, wakeT: 0, wake: [], fx: [], streaks: [], starP: null, lower: 0, wind: windAt(210, 650, 0) };
   sailCamera(true);
   for (let i = 0; i < 70; i++) sail.streaks.push({ x: sail.cam.x + rnd(0, VW), y: sail.cam.y + rnd(0, VH), life: rnd(0, 2) });
-  showCard('Sail to Ekholmen!', `${NAMES[0]} steers  ·  ${NAMES[1]} trims the sail`);
+  showCard('Set sail!', `${NAMES[0]} steers  ·  ${NAMES[1]} trims the sail`);
 }
 function sailCamera(snap) {
   const s = sail;
@@ -1049,7 +1049,7 @@ function updateSail(dt) {
   } else {
     if (s.at > 1.6 && !s.starP) s.starP = { x0: s.cam.x + VW * rnd(0.55, 0.8), y0: s.cam.y + rnd(30, 70), t: 0 };
     if (s.starP) s.starP.t += dt;
-    if (s.at > 4.6 && !fade) startFade(arriveRonninge, '…and some time later,', 'you found a home of your own.', 2.4);
+    if (s.at > 4.6 && !fade) startFade(arriveRonninge, 'You got your own home.', null, 2.4);
   }
   // wake, wind streaks, effects
   s.wakeT -= dt;

@@ -16,7 +16,7 @@ window.CONFIG = {
     B: "Congratulations, Botond & Nika!",
   },
   // Banner that fades in at the bottom once the celebration has settled
-  endText: "Welcome to the world, little one!",
+  endText: "We can't wait to meet you, littlevän!",
 
   // Character image files (in the assets folder). Optional colour variants
   // shown after the reveal: assets/player1_A.png, assets/player1_B.png etc.
