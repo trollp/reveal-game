@@ -1,0 +1,43 @@
+THE BIG REVEAL – 2-player co-op platformer (placeholder version)
+=================================================================
+
+HOW TO RUN (Windows)
+  1. Unzip the folder anywhere.
+  2. Double-click index.html (opens in Chrome or Edge; Chrome recommended).
+  3. Press F for fullscreen.
+  No internet needed.
+
+BEFORE GUESTS ARRIVE
+  - On the title screen press O  -> operator menu.
+  - Press 1 (A = pink) or 2 (B = blue). Press P to preview the colours.
+  - Press a button on controller 1, then controller 2 – check they show as
+    Player 1 / Player 2 and the live input test reacts.
+  - Press Esc. The title screen now shows "PRESS JUMP TO START" and nothing
+    reveals which option was chosen.
+
+CONTROLS
+  Player 1: A / D move, W or Space jump
+  Player 2: Left / Right move, Up or Enter jump
+  Controllers: stick or d-pad to move, any face button to jump
+  Esc = back to title (resets the level, keeps the reveal choice)
+
+THE GAME
+  - Nobody can die. Enemies just bounce you. Falling = instant respawn.
+  - If one player falls far behind, they pop up next to their partner.
+  - Players can stand on each other's heads (needed for the bonus ledge).
+  - At the end, BOTH players must jump into the crate. Then 3-2-1 and reveal.
+
+FILES YOU CAN EDIT (Notepad is fine)
+  config.js   – reveal texts, colours, music, crate rule
+  level.js    – the level map (or press F2 in the game for the editor;
+                Ctrl+S in the editor downloads a new level.js)
+  assets/player1.png, assets/player2.png – the characters
+
+REPLACING THE CHARACTERS
+  See sprite-templates/. Each character is ONE png: 6 frames side by side,
+  each frame 32x48 px (or 64x96, 128x192 – any size with the same 2:3 shape),
+  transparent background, facing right:
+     1 idle | 2 run A | 3 run B | 4 run C | 5 jump | 6 celebrate
+  Optional: player1_A.png / player1_B.png (same layout) = how the character
+  looks after the pink / blue reveal. Without them the game tints the
+  characters automatically.
