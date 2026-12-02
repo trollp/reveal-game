@@ -115,7 +115,7 @@ ok(!G.gateOpen.Q && G.players.every(p => p.x > 38 * T), 'both through, the gate 
 // --- puzzle 2: boost onto the wall, hold the plate, the other walks through the tunnel
 runRight(1e9, 40);
 ok(G.players.every(p => p.x < 88 * T), 'puzzle 2: running alone does not get past the wall');
-ok(G.worn.cap === 0 && G.worn.badge === 1, 'on the way: Botond got his PhD cap, Nika her work badge');
+ok(G.worn.cap === 0 && G.worn.badge === undefined, 'on the way: Botond got his PhD cap');
 walkTo(1, 80 * T);
 { // a single jump is not enough
   const p = G.players[0]; walkTo(0, 85.5 * T);
@@ -130,6 +130,7 @@ ok(walkTo(0, 90.5 * T), 'Botond stands on the plate on top');
 ok(G.gateOpen.R, 'the tunnel gate opens');
 ok(walkTo(1, 96.5 * T), 'Nika walks through the tunnel');
 ok(walkTo(0, 94.5 * T), 'Botond jumps down on the other side');
+ok(G.worn.badge === 1, 'Nika got her new job in front of the concert stage');
 
 // --- puzzle 3: both plates at the same time; one is on a ledge
 runRight(1e9, 40);

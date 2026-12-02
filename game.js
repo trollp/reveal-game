@@ -1152,11 +1152,10 @@ function drawCap(x, y, k = 1) {        // graduation cap; y = bottom of the cap
   ctx.beginPath(); ctx.moveTo(x - 8 * k, y - 4 * k); ctx.lineTo(x, y - 6.5 * k); ctx.lineTo(x + 8 * k, y - 4 * k); ctx.lineTo(x, y - 1.5 * k); ctx.fill();
   ctx.fillStyle = '#f2c230'; ctx.fillRect(x + 5 * k, y - 4 * k, 1 * k, 5 * k); ctx.fillRect(x + 4.5 * k, y + 1 * k, 2 * k, 1.5 * k);
 }
-function drawBadge(x, y, k = 1) {      // work badge on a lanyard; y = top of the card
-  ctx.fillStyle = '#2f6fd6'; ctx.fillRect(x - 3 * k, y - 6 * k, 1 * k, 6 * k); ctx.fillRect(x + 2 * k, y - 6 * k, 1 * k, 6 * k);
-  ctx.fillStyle = '#ffffff'; ctx.fillRect(x - 2.5 * k, y, 5 * k, 6 * k);
-  ctx.fillStyle = '#2f6fd6'; ctx.fillRect(x - 2.5 * k, y, 5 * k, 1.5 * k);
-  ctx.fillStyle = '#9aa3ad'; ctx.fillRect(x - 1.5 * k, y + 2.5 * k, 3 * k, 1 * k);
+function drawBadge(x, y, k = 1) {      // backstage pass on a lanyard; y = top of the card
+  ctx.fillStyle = '#1b1b22'; ctx.fillRect(x - 3 * k, y - 6 * k, 1 * k, 6 * k); ctx.fillRect(x + 2 * k, y - 6 * k, 1 * k, 6 * k);
+  ctx.fillStyle = '#ffd23f'; ctx.fillRect(x - 2.5 * k, y, 5 * k, 6.5 * k);
+  ctx.fillStyle = '#1b1b22'; ctx.fillRect(x - 2.5 * k, y, 5 * k, 1.5 * k); ctx.fillRect(x - 1.5 * k, y + 3 * k, 3 * k, 0.8 * k); ctx.fillRect(x - 1.5 * k, y + 4.6 * k, 2 * k, 0.8 * k);
 }
 function drawPops() {
   for (const q of pops) {
