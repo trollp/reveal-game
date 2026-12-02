@@ -1066,7 +1066,7 @@ const ISLES = [
   { parts: [[3050, 60, 110], [3080, 240, 120], [3030, 420, 120], [3070, 600, 110], [3040, 780, 100]] },
   { parts: [[3650, 120, 120], [3680, 310, 110]] },
   { parts: [[3670, 880, 100], [3650, 1030, 120], [3690, 1200, 110]] },
-  { name: 'Ekholmen', parts: [[4130, 600, 140], [4200, 470, 100], [4190, 770, 110], [4280, 620, 120]] },
+  { name: 'Ekholmen', label: [4062, 628], parts: [[4130, 600, 140], [4200, 470, 100], [4190, 770, 110], [4280, 620, 120]] },
   { parts: [[420, 930, 30]] }, { parts: [[960, 420, 36]] }, { parts: [[1000, 1010, 40]] },
   { parts: [[1560, 300, 40]] }, { parts: [[1590, 1010, 32]] }, { parts: [[2160, 300, 42]] }, { parts: [[2160, 1010, 46]] },
   { parts: [[2760, 980, 38]] }, { parts: [[2780, 420, 30]] }, { parts: [[3360, 260, 44]] }, { parts: [[3380, 1120, 34]] },
@@ -1280,8 +1280,8 @@ function drawSail() {
   }
   drawSauna(SAUNA.x - cx, SAUNA.y - cy);
   for (const isl of ISLES) if (isl.name) {
-    const [x, y] = isl.parts[0];
-    if (vis(x, y, 200)) { ctx.font = 'italic bold 18px "Segoe UI", sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillText(isl.name, x - cx + 1, y - cy - 150 + 2); ctx.fillStyle = '#fff'; ctx.fillText(isl.name, x - cx, y - cy - 150); ctx.textAlign = 'left'; }
+    const [x, y] = isl.label || [isl.parts[0][0], isl.parts[0][1] - 150];   // Ekholmen: just above the sauna
+    if (vis(x, y, 200)) { ctx.font = 'italic bold 18px "Segoe UI", sans-serif'; ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillText(isl.name, x - cx + 1, y - cy + 2); ctx.fillStyle = '#fff'; ctx.fillText(isl.name, x - cx, y - cy); ctx.textAlign = 'left'; }
   }
   // channel marks: red and green buoys; the red mooring buoy at Ekholmen
   const buoy = (x, y, col) => { const b = Math.sin(time * 2 + x) * 1.5; ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.beginPath(); ctx.arc(x - cx + 2, y - cy + 3 + b, 7, 0, 7); ctx.fill(); ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x - cx, y - cy + b, 7, 0, 7); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.beginPath(); ctx.arc(x - cx - 2, y - cy - 2 + b, 2.5, 0, 7); ctx.fill(); };
