@@ -172,7 +172,7 @@ while (G.state === 'sail' && G.sail.phase === 'sail' && st < 200) {
 }
 for (const c of ['KeyA', 'KeyD', 'ArrowLeft', 'ArrowRight']) E.hold(c, false);
 ok(G.sail && G.sail.phase === 'anchor', `sailed to Ekholmen in ${st.toFixed(0)}s, all ${G.sail && G.sail.gate} marks passed, ${bumps} bumps`);
-ok(st < 75, 'a good crew makes it before the helping current kicks in (75s)');
+ok(st < G.ASSIST_AFTER, `a good crew makes it before the helping current kicks in (${G.ASSIST_AFTER}s)`);
 ok(!G.caption || !/favourite/.test(G.caption.text + (G.caption.sub || '')), 'no caption at Ekholmen');
 G.step(120 * 2.5);
 ok(G.sail && G.sail.starP, 'a shooting star crosses the sky, once');

@@ -1053,18 +1053,26 @@ function drawBoatSide(x, wl) {       // "Courage": white hull, red bottom
 //    sail flaps, about 20 degrees is best, too large and the sail stalls.
 //  - Lift and drag on the sail push the boat forward and sideways; the keel
 //    resists sideways drift and the boat heels.
-const SEA = { w: 2600, h: 1300, windTo: 0.75, tws: 160 };
+const SEA = { w: 4400, h: 1300, windTo: 0.75, tws: 160 };
+const ASSIST_AFTER = 150;   // seconds before the sea starts helping
 const ISLES = [
   { parts: [[650, 520, 110], [690, 700, 120], [640, 880, 110], [700, 1060, 120], [650, 1230, 110]] },
   { parts: [[1250, 80, 120], [1220, 260, 120], [1280, 440, 120], [1240, 620, 110], [1270, 780, 100]] },
   { parts: [[1850, 150, 130], [1880, 330, 100]] },
   { parts: [[1880, 860, 90], [1860, 1000, 120], [1830, 1180, 120]] },
-  { name: 'Ekholmen', parts: [[2330, 600, 140], [2400, 470, 100], [2390, 770, 110], [2480, 620, 120]] },
+  // second half of the archipelago
+  { parts: [[2450, 500, 120], [2480, 680, 110], [2430, 860, 120], [2490, 1040, 110], [2450, 1220, 120]] },
+  { parts: [[3050, 60, 110], [3080, 240, 120], [3030, 420, 120], [3070, 600, 110], [3040, 780, 100]] },
+  { parts: [[3650, 120, 120], [3680, 310, 110]] },
+  { parts: [[3670, 880, 100], [3650, 1030, 120], [3690, 1200, 110]] },
+  { name: 'Ekholmen', parts: [[4130, 600, 140], [4200, 470, 100], [4190, 770, 110], [4280, 620, 120]] },
   { parts: [[420, 930, 30]] }, { parts: [[960, 420, 36]] }, { parts: [[1000, 1010, 40]] },
-  { parts: [[1560, 300, 40]] }, { parts: [[1590, 1010, 32]] }, { parts: [[2060, 300, 42]] }, { parts: [[2060, 1010, 46]] },
+  { parts: [[1560, 300, 40]] }, { parts: [[1590, 1010, 32]] }, { parts: [[2160, 300, 42]] }, { parts: [[2160, 1010, 46]] },
+  { parts: [[2760, 980, 38]] }, { parts: [[2780, 420, 30]] }, { parts: [[3360, 260, 44]] }, { parts: [[3380, 1120, 34]] },
+  { parts: [[3880, 300, 42]] }, { parts: [[3880, 1010, 46]] },
 ];
-const GATES = [[650, 240], [1250, 1070], [1850, 600]];
-const GOAL = { x: 2150, y: 620 };
+const GATES = [[650, 240], [1250, 1070], [1850, 600], [2450, 300], [3050, 1000], [3650, 600]];
+const GOAL = { x: 3950, y: 620 };
 let sail = null;
 const angDiff = (a, b) => Math.atan2(Math.sin(a - b), Math.cos(a - b));
 function windAt(x, y, t) {             // true wind: slow shifts plus gusts drifting downwind
@@ -1109,7 +1117,7 @@ function updateSail(dt) {
   const lee = awa >= 0 ? -1 : 1;                          // the sail goes to the other side
   s.awa = awa; s.aws = aws;
   s.ideal = clamp(Math.abs(awa) - 0.35, 0, 1.45);         // sheet setting for ~20 degrees angle of attack
-  const assist = s.t > 75;                                // after a while the sea gently helps
+  const assist = s.t > ASSIST_AFTER;                                // after a while the sea gently helps
   if (s.phase === 'sail') {
     const steer = (inp[0].right ? 1 : 0) - (inp[0].left ? 1 : 0);
     const trim = (inp[1].right ? 1 : 0) - (inp[1].left ? 1 : 0);
@@ -1899,7 +1907,7 @@ window.__G = {
   get state() { return state; }, get players() { return players; }, get crate() { return crate; }, get cam() { return cam; },
   get revealT() { return revealT; }, setReveal, start: startGame, step: n => { for (let i = 0; i < n; i++) update(STEP); draw(); },
   crateHit: i => crateHit(players[i]), keys, tile, solid,
-  get sail() { return sail; }, get sailed() { return sailed; }, get worn() { return worn; }, get props() { return props; }, gateOpen, keepTogether, get fade() { return fade; },
+  get sail() { return sail; }, ASSIST_AFTER, get sailed() { return sailed; }, get worn() { return worn; }, get props() { return props; }, gateOpen, keepTogether, get fade() { return fade; },
   get caption() { return capCur; }, GATES, GOAL, SEA, ISLES, windAt, angDiff, board: () => board, arrive: () => arrive, groundTop, get score() { return score; }, get palT() { return palT; },
 };
 })();

@@ -52,7 +52,7 @@ THE GAME – Botond & Nika's story, about 3–5 minutes
      stalls if pulled in too tight, and swings across when the wind passes
      behind the boat. Pointing straight into the wind stops the boat.
      Follow the yellow arrow through the red/green buoys. Bumping an
-     island only slows the boat. After 75 s the sea starts helping, so
+     island only slows the boat. After 2.5 minutes the sea starts helping, so
      nobody can get stuck.
   5. Rönninge, Barrstigen 5: the crate waits in the back garden. BOTH
      players jump into it: 3-2-1, the reveal, and a hug.
