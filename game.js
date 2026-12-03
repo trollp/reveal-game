@@ -1026,22 +1026,46 @@ function drawHouse(x0, p) {          // Barrstigen 5: split-level, one storey at
   for (let i = 0; i < 14; i++) { ctx.fillStyle = i % 4 === 0 ? '#d9443a' : '#8f7bd0'; ctx.fillRect(x0 - 130 + i * 6, yS - 6 - (i % 3) * 2, 3, 4); }
 }
 // Their car in the garden, from the side (the colour is CONFIG.drive.carColor)
-function drawCarSide(x, gy) {
+function drawCarSide(x, gy) {     // a white coupé SUV: sloping roof, black cladding, big two-tone wheels
   const col = DCFG.carColor, y = gy;
-  ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.beginPath(); ctx.ellipse(x + 76, y - 2, 78, 6, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.beginPath(); ctx.ellipse(x + 80, y - 2, 82, 6, 0, 0, 7); ctx.fill();
+  // body: short tail with a lip, long sloping roof, short bonnet
   ctx.fillStyle = col;
-  ctx.beginPath(); ctx.moveTo(x + 4, y - 14); ctx.lineTo(x + 4, y - 34); ctx.quadraticCurveTo(x + 6, y - 40, x + 18, y - 41);
-  ctx.lineTo(x + 40, y - 42); ctx.lineTo(x + 58, y - 62); ctx.lineTo(x + 112, y - 62); ctx.lineTo(x + 132, y - 42);
-  ctx.quadraticCurveTo(x + 150, y - 40, x + 152, y - 30); ctx.lineTo(x + 152, y - 14); ctx.closePath(); ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,0.18)'; ctx.fillRect(x + 6, y - 38, 144, 3);
-  ctx.fillStyle = '#a9c4dc';                                                           // windows
-  ctx.beginPath(); ctx.moveTo(x + 46, y - 42); ctx.lineTo(x + 61, y - 58); ctx.lineTo(x + 83, y - 58); ctx.lineTo(x + 83, y - 42); ctx.fill();
-  ctx.beginPath(); ctx.moveTo(x + 88, y - 42); ctx.lineTo(x + 88, y - 58); ctx.lineTo(x + 109, y - 58); ctx.lineTo(x + 124, y - 42); ctx.fill();
-  ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(x + 85, y - 42, 2, 28); ctx.fillRect(x + 50, y - 30, 10, 2); ctx.fillRect(x + 92, y - 30, 10, 2);
-  ctx.fillStyle = '#fff3b0'; ctx.fillRect(x + 146, y - 34, 6, 6); ctx.fillStyle = '#d23a2c'; ctx.fillRect(x + 4, y - 34, 5, 7);
-  for (const wx of [x + 36, x + 120]) {                                                 // wheels
-    ctx.fillStyle = '#1d1d1f'; ctx.beginPath(); ctx.arc(wx, y - 12, 13, 0, 7); ctx.fill();
-    ctx.fillStyle = '#b8bcc4'; ctx.beginPath(); ctx.arc(wx, y - 12, 6, 0, 7); ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(x + 4, y - 16); ctx.lineTo(x + 3, y - 34); ctx.quadraticCurveTo(x + 4, y - 44, x + 12, y - 47);
+  ctx.lineTo(x + 18, y - 48); ctx.quadraticCurveTo(x + 46, y - 64, x + 80, y - 66);
+  ctx.quadraticCurveTo(x + 98, y - 66, x + 106, y - 60); ctx.lineTo(x + 122, y - 48);
+  ctx.quadraticCurveTo(x + 148, y - 45, x + 158, y - 38); ctx.lineTo(x + 160, y - 26); ctx.lineTo(x + 158, y - 16);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.lineWidth = 1; ctx.stroke();
+  ctx.fillStyle = 'rgba(0,0,0,0.07)'; ctx.fillRect(x + 6, y - 30, 150, 12);                    // shadow under the shoulder line
+  ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.fillRect(x + 14, y - 40, 136, 1.5);
+  // tinted windows, black pillars
+  ctx.fillStyle = '#23272d';
+  ctx.beginPath(); ctx.moveTo(x + 24, y - 47); ctx.quadraticCurveTo(x + 48, y - 60, x + 78, y - 62); ctx.quadraticCurveTo(x + 96, y - 62, x + 103, y - 57); ctx.lineTo(x + 115, y - 47); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(160,190,205,0.35)'; ctx.beginPath(); ctx.moveTo(x + 84, y - 60); ctx.quadraticCurveTo(x + 96, y - 60, x + 102, y - 56); ctx.lineTo(x + 112, y - 48); ctx.lineTo(x + 84, y - 48); ctx.fill();   // front window, a bit lighter
+  ctx.fillStyle = '#16181b'; ctx.fillRect(x + 81, y - 61, 3, 14); ctx.fillRect(x + 42, y - 56, 2, 9);
+  ctx.fillStyle = '#16181b'; ctx.beginPath(); ctx.moveTo(x + 112, y - 50); ctx.lineTo(x + 121, y - 50); ctx.lineTo(x + 120, y - 44); ctx.lineTo(x + 112, y - 45); ctx.fill();   // mirror
+  // door gaps, handles, fuel flap
+  ctx.strokeStyle = 'rgba(0,0,0,0.25)'; ctx.beginPath(); ctx.moveTo(x + 82.5, y - 46); ctx.lineTo(x + 82.5, y - 18); ctx.moveTo(x + 44, y - 46); ctx.quadraticCurveTo(x + 40, y - 30, x + 46, y - 18); ctx.moveTo(x + 118, y - 46); ctx.lineTo(x + 118, y - 26); ctx.stroke();
+  ctx.fillStyle = '#c9ccd1'; ctx.fillRect(x + 58, y - 38, 10, 2); ctx.fillRect(x + 96, y - 38, 10, 2);
+  ctx.strokeStyle = 'rgba(0,0,0,0.2)'; ctx.strokeRect(x + 24, y - 39, 8, 6);
+  // black cladding along the bottom and round the wheel arches
+  ctx.fillStyle = '#202226';
+  ctx.fillRect(x + 6, y - 20, 150, 6);
+  for (const wx of [x + 36, x + 126]) { ctx.beginPath(); ctx.arc(wx, y - 13, 19, Math.PI, 0); ctx.fill(); }
+  ctx.fillRect(x + 140, y - 22, 18, 5);                                                          // front bumper intake
+  // lights: slim LED headlight, red tail light
+  ctx.fillStyle = '#eaf6ff'; ctx.beginPath(); ctx.moveTo(x + 144, y - 42); ctx.lineTo(x + 158, y - 37); ctx.lineTo(x + 157, y - 35); ctx.lineTo(x + 146, y - 39); ctx.fill();
+  ctx.fillStyle = '#d23a2c'; ctx.fillRect(x + 3, y - 42, 12, 3);
+  // big dark two-tone wheels with twisted spokes
+  for (const wx of [x + 36, x + 126]) {
+    const cy = y - 13;
+    ctx.fillStyle = '#141416'; ctx.beginPath(); ctx.arc(wx, cy, 15, 0, 7); ctx.fill();
+    ctx.fillStyle = '#4a4f57'; ctx.beginPath(); ctx.arc(wx, cy, 11, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#9aa0a8'; ctx.lineWidth = 1.6;
+    for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3; ctx.beginPath(); ctx.moveTo(wx + Math.cos(a) * 3, cy + Math.sin(a) * 3); ctx.lineTo(wx + Math.cos(a + 0.6) * 10, cy + Math.sin(a + 0.6) * 10); ctx.stroke(); }
+    ctx.fillStyle = '#2a2d33'; ctx.beginPath(); ctx.arc(wx, cy, 3, 0, 7); ctx.fill();
   }
 }
 // The maternity corridor at Södertälje sjukhus, where the crate waits
@@ -1694,8 +1718,9 @@ function drawSailHUD() {
 // (OpenStreetMap), top-down like a taxi game, the GPS showing the way.
 //   Botond  R2 gas, L2 brake / reverse, left stick (or d-pad) steers
 //           keyboard: W gas, S brake / reverse, A / D steer
-//   Nika    cramps come more and more often and close in on the view; press
-//           the button that pops up (✕ ○ □ △) to push the cramp back
+//   Nika    cramps (5-6 s each) come more and more often and close in on the
+//           view; hammer the button that pops up (✕ ○ □ △) to fight the darkness
+//           back - fast enough and only the edges stay dark
 //           keyboard: ↓ = ✕  → = ○  ← = □  ↑ = △ (the same places as on the pad)
 // Coins on the road +1, driving through a red light −2. Timer 1:30.
 // At the hospital, park in one of the free spots near the main entrance.
@@ -1723,7 +1748,10 @@ const DRIVE_LIMIT = { town: 50, ramp: 70, motorway: 110, city: 40, lot: 10 };
 const DRIVE_LIGHTS = [['Sandbäcksvägen', 0.3, true], ['Salemsvägen', 0.24, true], ['Salemsvägen', 0.55, false], ['Salemsvägen', 0.8, true], ['Södertälje C', 0.33, true], ['Södertälje C', 0.72, false]];
 const DRIVE_TIME = 90, KMH = 0.135, SIDEWALK = 64, CAR_L = 66, CAR_W = 34;
 const RED_LIGHT_COST = 2;
-const DCFG = Object.assign({ crampText: 'Cramp!', carColor: '#3f7a5a' }, C.drive || {});
+const DCFG = Object.assign({ crampText: 'Cramp!', carColor: '#f4f4f1' }, C.drive || {});
+// cramps: how long, how fast the darkness grows (per second, start..end of the drive),
+// how much one press pushes it back, and how dark the edges stay even when she keeps up
+const CRAMP = { min: 5, max: 6, grow: [0.4, 0.62], push: 0.14, floor: 0.25, wrong: 0.12, gap: [7, 3] };
 // the four buttons, standard gamepad order: 0 cross, 1 circle, 2 square, 3 triangle
 const BTN = [{ sym: 'cross', col: '#8fb4ff' }, { sym: 'circle', col: '#ff6b6b' }, { sym: 'square', col: '#ff9ad5' }, { sym: 'triangle', col: '#4fe0a8' }];
 const BTN_KEY = ['↓', '→', '←', '↑'];
@@ -2152,28 +2180,33 @@ function updateDrive(dt) {
     const fx = d.x + Math.cos(d.h) * 18, fy = d.y + Math.sin(d.h) * 18;
     if (Math.hypot(k.x - d.x, k.y - d.y) < 34 || Math.hypot(k.x - fx, k.y - fy) < 30) { k.got = true; score++; d.coinsGot++; SFX.coin(); drivePop('+1', '#ffe14a'); }
   }
-  // ---- cramps: more and more often; Nika pushes them back with the right button
+  // ---- cramps: 5-6 s each, more and more often. The darkness keeps growing (strongest
+  // in the middle of the cramp); every press of the right button pushes it back.
   const prog = clamp(d.t / 60, 0, 1);
   if (go && !d.assist) {
     if (!d.cramp && d.t >= d.nextCramp) {
       let b; do b = Math.floor(Math.random() * 4); while (b === d.lastBtn);
-      d.cramp = { btn: b, t: 0, close: lerp(3.4, 1.7, prog) };
+      d.cramp = { btn: b, t: 0, len: rnd(CRAMP.min, CRAMP.max), hits: 0, hitT: 0 };
       d.lastBtn = b; d.cramps++;
       tone(140, 0.5, 'sawtooth', 0.05, 90); noise(0.4, 0.04, 0, true, 500);
     }
     if (d.cramp) {
-      d.cramp.t += dt;
-      d.vig = Math.max(0, d.vig - dt / d.cramp.close);
-      const F = inp[1].faceP, pressed = F.indexOf(true);
+      const cr = d.cramp, u = cr.t / cr.len;
+      cr.t += dt; cr.hitT = Math.max(0, cr.hitT - dt);
+      d.vig -= lerp(CRAMP.grow[0], CRAMP.grow[1], prog) * (0.5 + 0.9 * Math.sin(Math.PI * clamp(u, 0, 1))) * dt;
+      const pressed = inp[1].faceP.indexOf(true);
       if (pressed >= 0) {
-        if (pressed === d.cramp.btn) {
-          d.cramp = null; d.nextCramp = d.t + lerp(9, 2.6, prog) * rnd(0.8, 1.2);
-          tone(660, 0.08, 'triangle', 0.06); tone(990, 0.16, 'triangle', 0.05, null, 0.07);
-        } else { d.vig = Math.max(0, d.vig - 0.22); d.wrongFlash = 0.35; tone(110, 0.15, 'square', 0.07, 90); }
+        if (pressed === cr.btn) { d.vig += CRAMP.push; cr.hits++; cr.hitT = 0.12; tone(520 + Math.min(cr.hits, 30) * 12, 0.05, 'triangle', 0.035); }
+        else { d.vig -= CRAMP.wrong; d.wrongFlash = 0.35; tone(110, 0.15, 'square', 0.07, 90); }
+      }
+      d.vig = clamp(d.vig, 0, 1 - CRAMP.floor * Math.min(1, cr.t / 0.6));   // even at her best the edges stay dark
+      if (cr.t >= cr.len) {                                                  // the cramp passes
+        d.cramp = null; d.nextCramp = d.t + lerp(CRAMP.gap[0], CRAMP.gap[1], prog) * rnd(0.85, 1.15);
+        tone(660, 0.08, 'triangle', 0.06); tone(990, 0.16, 'triangle', 0.05, null, 0.07);
       }
     }
   } else d.cramp = null;
-  if (!d.cramp) d.vig = Math.min(1, d.vig + dt * 2.4);
+  if (!d.cramp) d.vig = Math.min(1, d.vig + dt * 1.6);
   // ---- parking
   d.near = null;
   if (d.inLot && go) {
@@ -2238,30 +2271,41 @@ function worldText(txt, x, y, a, size, col, stroke) {    // text on the map that
 }
 function drawCarTop(x, y, a, col, o = {}) {
   ctx.save(); ctx.translate(x, y); ctx.rotate(a);
-  const L = CAR_L, W = CAR_W;
+  const L = CAR_L, W = CAR_W, ours = !!o.heads;
   ctx.fillStyle = 'rgba(0,0,0,0.28)'; rrect(-L / 2 + 3, -W / 2 + 4, L, W, 9); ctx.fill();
   // wheels (the front ones turn)
   ctx.fillStyle = '#1d1d1f';
   for (const [wx, wy, fr] of [[L * 0.3, -W / 2, 1], [L * 0.3, W / 2, 1], [-L * 0.3, -W / 2, 0], [-L * 0.3, W / 2, 0]]) {
     ctx.save(); ctx.translate(wx, wy); if (fr) ctx.rotate((o.steer || 0) * 0.45); ctx.fillRect(-7, -3, 14, 6); ctx.restore();
   }
-  ctx.fillStyle = col; rrect(-L / 2, -W / 2, L, W, 9); ctx.fill();
+  if (ours) {        // black wheel-arch cladding peeking out at the sides
+    ctx.fillStyle = '#202226';
+    for (const wx of [L * 0.3, -L * 0.3]) for (const sd of [-1, 1]) { ctx.beginPath(); ctx.ellipse(wx, sd * (W / 2 - 1), 11, 3.5, 0, 0, 7); ctx.fill(); }
+  }
+  ctx.fillStyle = col; rrect(-L / 2, -W / 2, L, W, ours ? 11 : 9); ctx.fill();
+  if (ours) { ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 1.2; ctx.stroke(); }
   ctx.fillStyle = 'rgba(255,255,255,0.16)'; rrect(L * 0.18, -W / 2 + 3, L * 0.3, W - 6, 6); ctx.fill();   // bonnet shine
+  if (ours) { ctx.strokeStyle = 'rgba(0,0,0,0.12)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(L * 0.2, -W * 0.22); ctx.lineTo(L * 0.46, -W * 0.18); ctx.moveTo(L * 0.2, W * 0.22); ctx.lineTo(L * 0.46, W * 0.18); ctx.stroke(); }
   ctx.fillStyle = 'rgba(0,0,0,0.12)'; ctx.fillRect(-L / 2 + 4, W / 2 - 4, L - 8, 3);
-  // glass: windscreen, roof, rear window
+  // glass: windscreen, roof, rear window (a long sloping one on the coupé)
   ctx.fillStyle = '#26323f';
   ctx.beginPath(); ctx.moveTo(L * 0.17, -W / 2 + 4); ctx.lineTo(L * 0.05, -W / 2 + 5); ctx.lineTo(L * 0.05, W / 2 - 5); ctx.lineTo(L * 0.17, W / 2 - 4); ctx.closePath(); ctx.fill();
-  ctx.beginPath(); ctx.moveTo(-L * 0.3, -W / 2 + 5); ctx.lineTo(-L * 0.38, -W / 2 + 6); ctx.lineTo(-L * 0.38, W / 2 - 6); ctx.lineTo(-L * 0.3, W / 2 - 5); ctx.closePath(); ctx.fill();
-  if (o.heads) {     // a glass roof: Botond driving (left seat), Nika next to him
-    ctx.fillStyle = 'rgba(38,50,63,0.85)'; rrect(-L * 0.28, -W / 2 + 4, L * 0.31, W - 8, 4); ctx.fill();
+  if (ours) { ctx.beginPath(); ctx.moveTo(-L * 0.27, -W / 2 + 5); ctx.lineTo(-L * 0.43, -W / 2 + 8); ctx.lineTo(-L * 0.43, W / 2 - 8); ctx.lineTo(-L * 0.27, W / 2 - 5); ctx.closePath(); ctx.fill(); }
+  else { ctx.beginPath(); ctx.moveTo(-L * 0.3, -W / 2 + 5); ctx.lineTo(-L * 0.38, -W / 2 + 6); ctx.lineTo(-L * 0.38, W / 2 - 6); ctx.lineTo(-L * 0.3, W / 2 - 5); ctx.closePath(); ctx.fill(); }
+  if (ours) {     // a glass roof: Botond driving (left seat), Nika next to him
+    ctx.fillStyle = 'rgba(38,50,63,0.85)'; rrect(-L * 0.25, -W / 2 + 5, L * 0.28, W - 10, 4); ctx.fill();
     ctx.fillStyle = '#2a1d15'; ctx.beginPath(); ctx.arc(-L * 0.05, -7, 5.2, 0, 7); ctx.fill();
     if (o.cramp > 0) { ctx.fillStyle = `rgba(255,80,80,${0.5 * o.cramp})`; ctx.beginPath(); ctx.arc(-L * 0.05, 7, 9 + Math.sin(time * 14) * 1.5, 0, 7); ctx.fill(); }
     ctx.fillStyle = '#e3a25c'; ctx.beginPath(); ctx.arc(-L * 0.05, 7, 5.2, 0, 7); ctx.fill();
+    ctx.fillStyle = '#202226'; ctx.fillRect(-L * 0.47, -W / 2 + 6, 2, W - 12);                     // little spoiler lip
   } else { ctx.fillStyle = 'rgba(255,255,255,0.12)'; rrect(-L * 0.28, -W / 2 + 5, L * 0.31, W - 10, 4); ctx.fill(); }
-  // mirrors, lights
-  ctx.fillStyle = col; ctx.fillRect(L * 0.06, -W / 2 - 3, 5, 3); ctx.fillRect(L * 0.06, W / 2, 5, 3);
-  ctx.fillStyle = '#fff6c8'; ctx.fillRect(L / 2 - 3, -W / 2 + 4, 3, 7); ctx.fillRect(L / 2 - 3, W / 2 - 11, 3, 7);
-  ctx.fillStyle = o.brake ? '#ff2a2a' : '#8e1b1b'; ctx.fillRect(-L / 2, -W / 2 + 4, 3, 7); ctx.fillRect(-L / 2, W / 2 - 11, 3, 7);
+  // mirrors (black on ours), lights: slim LED headlights, a full-width red tail light
+  ctx.fillStyle = ours ? '#16181b' : col; ctx.fillRect(L * 0.06, -W / 2 - 3, 6, 3.5); ctx.fillRect(L * 0.06, W / 2 - 0.5, 6, 3.5);
+  ctx.fillStyle = '#eaf6ff';
+  if (ours) { ctx.fillRect(L / 2 - 4, -W / 2 + 3, 3, 9); ctx.fillRect(L / 2 - 4, W / 2 - 12, 3, 9); ctx.fillStyle = '#202226'; ctx.fillRect(L / 2 - 2, -W / 2 + 13, 2, W - 26); }
+  else { ctx.fillRect(L / 2 - 3, -W / 2 + 4, 3, 7); ctx.fillRect(L / 2 - 3, W / 2 - 11, 3, 7); }
+  ctx.fillStyle = o.brake ? '#ff2a2a' : '#8e1b1b';
+  if (ours) ctx.fillRect(-L / 2, -W / 2 + 4, 2.5, W - 8); else { ctx.fillRect(-L / 2, -W / 2 + 4, 3, 7); ctx.fillRect(-L / 2, W / 2 - 11, 3, 7); }
   if (o.brake) { ctx.fillStyle = 'rgba(255,40,40,0.35)'; ctx.beginPath(); ctx.arc(-L / 2 - 4, -W / 2 + 7, 8, 0, 7); ctx.arc(-L / 2 - 4, W / 2 - 7, 8, 0, 7); ctx.fill(); }
   if (o.reverse) { ctx.fillStyle = '#ffffff'; ctx.fillRect(-L / 2, -2, 3, 4); }
   ctx.restore();
@@ -2594,7 +2638,7 @@ function drawDriveHUD() {
     const x0 = VW - 198;
     ctx.globalAlpha = d.cramp ? 1 : help; ctx.fillStyle = 'rgba(0,0,0,0.4)'; rrect(x0, VH - 92, 190, 84, 8); ctx.fill();
     smallText(NAMES[1] + ': cramps!', x0 + 10, VH - 72, 14, '#ffd27a');
-    smallText('press the button that pops up', x0 + 10, VH - 54, 12);
+    smallText('hammer the button shown', x0 + 10, VH - 54, 12);
     for (let b = 0; b < 4; b++) { drawBtnIcon(x0 + 26 + b * 44, VH - 30, 12, b, d.cramp && d.cramp.btn === b ? 1 : 0.55); smallText(BTN_KEY[b], x0 + 42 + b * 44, VH - 18, 10, 'rgba(255,255,255,0.7)'); }
     ctx.globalAlpha = 1;
   }
@@ -2602,9 +2646,12 @@ function drawDriveHUD() {
   if (d.cramp) {
     const cx = VW / 2, cy = VH * CAR_Y - 112, pulse = 1 + Math.sin(time * 10) * 0.07, sh = d.wrongFlash > 0 ? Math.sin(time * 80) * 6 : 0;
     bigText(DCFG.crampText, cx, cy - 46, 26, '#ffd0d6', '#5a0012');
-    smallText(NAMES[1] + ', press', cx, cy - 24, 14, '#ffffff', 'center');
-    ctx.save(); ctx.translate(cx + sh, cy + 14); ctx.scale(pulse, pulse); drawBtnIcon(0, 0, 26, d.cramp.btn); ctx.restore();
-    smallText('(key ' + BTN_KEY[d.cramp.btn] + ')', cx, cy + 58, 11, 'rgba(255,255,255,0.65)', 'center');
+    smallText(NAMES[1] + ', keep pressing!', cx, cy - 24, 14, '#ffffff', 'center');
+    const cr = d.cramp, hk = 1 + cr.hitT * 1.6;
+    ctx.save(); ctx.translate(cx + sh, cy + 14); ctx.scale(pulse * hk, pulse * hk); drawBtnIcon(0, 0, 26, cr.btn); ctx.restore();
+    ctx.strokeStyle = 'rgba(255,255,255,0.25)'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(cx + sh, cy + 14, 33, 0, 7); ctx.stroke();
+    ctx.strokeStyle = '#ffd0d6'; ctx.beginPath(); ctx.arc(cx + sh, cy + 14, 33, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * (1 - clamp(cr.t / cr.len, 0, 1))); ctx.stroke();   // how long the cramp still lasts
+    smallText('(key ' + BTN_KEY[d.cramp.btn] + ')', cx, cy + 62, 11, 'rgba(255,255,255,0.65)', 'center');
   }
   // messages
   if (d.wrongT > 1) bigText('Wrong way!', VW / 2, VH * 0.4, 30, '#ff7a7a', '#3a0000');

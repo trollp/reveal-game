@@ -40,7 +40,7 @@ window.CONFIG = {
 
   // The drive to the hospital: the colour of their car (garden and top-down)
   // and the word that pops up when a cramp comes.
-  drive: { carColor: "#3f7a5a", crampText: "Cramp!" },
+  drive: { carColor: "#f4f4f1", crampText: "Cramp!" },
 
   // ------------------------------------------------------------------
   // PALETTES. "N" = before the reveal, "A" and "B" = the two outcomes.

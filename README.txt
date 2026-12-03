@@ -77,9 +77,12 @@ THE GAME – Botond & Nika's story, about 4–6 minutes
        Botond  R2 gas, L2 brake (hold it when stopped to reverse),
                left stick or d-pad steers
                keyboard: W gas, S brake / reverse, A / D steer
-       Nika    cramps come more and more often: the view closes in around
-               the car. Press the button that pops up (✕ ○ □ △) and the
-               view opens again; a wrong button makes it worse.
+       Nika    cramps of 5-6 seconds come more and more often, and the
+               view closes in around the car. Hammer the button that pops
+               up (✕ ○ □ △) to fight the darkness back: press fast enough
+               and only the edges stay dark; too slow and the view shrinks.
+               A wrong button makes it worse. The ring round the button
+               shows how long the cramp still lasts.
                keyboard: ↓ = ✕   → = ○   ← = □   ↑ = △
      Coins on the road +1; driving through a red light −2 (the lights may
      turn red as you come). The timer starts at 1:30, blinks orange under a
@@ -94,7 +97,7 @@ THE GAME – Botond & Nika's story, about 4–6 minutes
 
 FILES YOU CAN EDIT (Notepad is fine)
   config.js   – reveal texts, colours, music, crate rule; optionally
-                drive: { carColor: "#3f7a5a", crampText: "Cramp!" }
+                drive: { carColor: "#f4f4f1", crampText: "Cramp!" }
   level.js    – the level map (or press F2 in the operator menu for the
                 editor; Ctrl+S in the editor downloads a new level.js)
   assets/player1.png, assets/player2.png – the characters

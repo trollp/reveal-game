@@ -250,7 +250,8 @@ const scoreBefore = G.score;
 const D = driveToHospital(E, G);
 ok(D.parked, `drove to Södertälje sjukhus and parked in ${D.t.toFixed(1)}s (timer ${G.DRIVE_TIME}s): ${D.coins} coins, ${D.reds} red light(s), ${D.cramps} cramps, ${D.bumps} bumps, max ${D.vmax | 0} px/s`);
 ok(D.t > 40 && D.t < 80, 'a good drive takes about a minute');
-ok(D.cramps >= 6, 'the cramps come more and more often');
+ok(D.cramps >= 5, `the cramps come more and more often (${D.cramps})`);
+ok(D.minVig > 0.45, `hammering the button keeps the view open enough (darkest ${D.minVig.toFixed(2)})`);
 ok(G.score === scoreBefore + D.coins - 2 * D.reds, 'coins count, red lights cost 2');
 for (let t = 0; t < 120 * 10 && (G.state === 'drive' || G.fade); t++) step(1);
 ok(G.state === 'play' && G.inHosp, 'cut to the hospital corridor');
@@ -270,8 +271,8 @@ G.step(120 * 6);
 ok(G.palT === 1, 'world fully in the reveal colours');
 
 // ------------------------------------------------- the drive (autopilot)
-// Botond: pure pursuit along the route, slowing for bends; Nika: presses the right
-// button about 0.45 s after each cramp. Then parks in the bay nearest the entrance.
+// Botond: pure pursuit along the route, slowing for bends; Nika: hammers the right
+// button about 7 times a second during each cramp. Then parks in the bay nearest the entrance.
 function driveToHospital(E, G, opts = {}) {
   const RT = G.RT, S = RT.S, d0 = G.drive;
   const KEY = ['ArrowDown', 'ArrowRight', 'ArrowLeft', 'ArrowUp'];
@@ -305,10 +306,11 @@ function driveToHospital(E, G, opts = {}) {
     E.hold('KeyA', err < -0.04); E.hold('KeyD', err > 0.04);
     E.hold('KeyW', d.v < vt - 10); E.hold('KeyS', d.v > vt + 30 || (vt === 0 && d.v > 2));
     // Nika
-    if (d.cramp && d.cramp.t > 0.45 && !opts.noNika) { E.tap(KEY[d.cramp.btn]); }
+    if (d.cramp && d.cramp.t > 0.3 && n % 17 === 0 && !opts.noNika) E.tap(KEY[d.cramp.btn]);
+    if (d.cramp) out.minVig = Math.min(out.minVig, d.vig);
     if (d.cramps > crampSeen) crampSeen = d.cramps;
     if (d.bumpT > lastBump + 0.1) out.bumps++;
-    lastBump = d.bumpT; out.vmax = Math.max(out.vmax, d.v); out.minVig = Math.min(out.minVig, d.vig);
+    lastBump = d.bumpT; out.vmax = Math.max(out.vmax, d.v);
     G.step(1);
     if (process.env.TRACE && n % 240 === 0) console.log(`     t${d.t.toFixed(0)} s${d.s | 0}/${RT.len | 0} v${d.v | 0} ${S[d.idx].leg.name} ${phase} lot ${cu | 0},${cw | 0}`);
   }
@@ -328,18 +330,29 @@ function driveToHospital(E, G, opts = {}) {
   const R = G4.RT;
   console.log(`   route ${(R.len / 1000).toFixed(1)}k px, ${R.S.length} samples, ${R.items.length} houses/trees, ${R.stubs.length} side streets, ${R.lights.length} lights, ${R.coins.length} coins, real ${(R.S[R.S.length - 1].m / 1000).toFixed(1)} km`);
   ok(R.mans.some(m => /Salemsvägen/.test(m.text)) && R.mans.some(m => /E4\/E20/.test(m.text)) && R.mans.some(m => /Rosenborgsgatan/.test(m.text)), 'the GPS names the real streets');
-  // a cramp, ignored, closes the view; the right button opens it again; a wrong one makes it worse
+  // a cramp: ignored, the view closes; hammering the right button fights it back but the
+  // edges stay dark; a wrong button makes it worse; after 5-6 s it passes
   const d = G4.drive; d.nextCramp = d.t;
   G4.step(2);
-  ok(!!d.cramp, 'a cramp comes');
-  G4.step(120 * 1.2);
+  ok(!!d.cramp && d.cramp.len >= 5 && d.cramp.len <= 6, `a cramp comes (${d.cramp && d.cramp.len.toFixed(1)}s)`);
+  G4.step(120 * 1.6);
   const v1 = d.vig;
-  ok(v1 < 0.8, `ignored, the view closes in (${v1.toFixed(2)})`);
-  const wrong = (d.cramp.btn + 1) % 4, KEY = ['ArrowDown', 'ArrowRight', 'ArrowLeft', 'ArrowUp'];
-  E4.tap(KEY[wrong]);
-  ok(d.cramp && d.vig < v1 - 0.15, 'the wrong button makes it worse');
-  E4.tap(KEY[d.cramp.btn]); G4.step(120);
-  ok(!d.cramp && d.vig > 0.95, 'the right button: the view opens again');
+  ok(v1 < 0.6, `ignored, the view closes in (${v1.toFixed(2)})`);
+  const KEY = ['ArrowDown', 'ArrowRight', 'ArrowLeft', 'ArrowUp'];
+  E4.tap(KEY[(d.cramp.btn + 1) % 4]);
+  ok(d.cramp && d.vig < v1 - 0.1, 'the wrong button makes it worse');
+  E4.tap(KEY[d.cramp.btn]); G4.step(1);
+  ok(d.cramp && d.vig > v1 - 0.06, 'one right press is not the end of it: the cramp goes on');
+  let lo = 1, hi = 0;
+  for (let k = 0; k < 120 * 2; k++) { if (k % 16 === 0) E4.tap(KEY[d.cramp.btn]); else G4.step(1); if (k > 120) { lo = Math.min(lo, d.vig); hi = Math.max(hi, d.vig); } }
+  ok(lo > 0.55 && hi <= 0.76, `pressing fast: the view opens, only the edges stay dark (${lo.toFixed(2)}..${hi.toFixed(2)})`);
+  let lo2 = 1;
+  for (let k = 0; k < 120 * 1.2 && d.cramp; k++) { if (k % 60 === 0) E4.tap(KEY[d.cramp.btn]); else G4.step(1); lo2 = Math.min(lo2, d.vig); }
+  ok(lo2 < lo - 0.15, `too slow: the view narrows (${lo2.toFixed(2)})`);
+  for (let k = 0; k < 120 * 4 && d.cramp; k++) G4.step(1);
+  ok(!d.cramp && d.cramp === null, 'after 5-6 s the cramp passes');
+  G4.step(120 * 1.5);
+  ok(d.vig > 0.95, 'and the view opens again');
   // gamepads (standard mapping, as Chrome reports a DualShock 4 / DualSense): R2 / L2 analogue,
   // left stick steers; Nika's pad: 0 cross, 1 circle, 2 square, 3 triangle
   const pad = (i, over = {}) => ({ index: i, id: 'Wireless Controller (STANDARD GAMEPAD)', mapping: 'standard', axes: [over.ax || 0, 0, 0, 0], buttons: Array.from({ length: 17 }, (_, n) => ({ pressed: (over.b || {})[n] > 0.1, value: (over.b || {})[n] || 0 })) });
