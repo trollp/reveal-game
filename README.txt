@@ -17,6 +17,12 @@ BEFORE GUESTS ARRIVE
     Player 1 / Player 2 and the live input test reacts.
   - Press Esc. The title screen now shows "PRESS JUMP TO START" and nothing
     reveals which option was chosen.
+  - TESTING THE HOSPITAL PART without playing the rest: in the operator menu
+    (after choosing 1 or 2) press
+        G = start in the garden right after the nursery (the pop-up, the car)
+        D = start the drive to the hospital
+        H = start in the hospital corridor with the crate
+    Each starts a fresh game; Esc goes back to the title as usual.
   - Until a choice is made the game cannot start and the crate cannot open.
 
 CONTROLS
@@ -25,7 +31,7 @@ CONTROLS
   Controllers: stick or d-pad to move, any face button to jump
   Esc = back to title (resets the level, keeps the reveal choice)
 
-THE GAME – Botond & Nika's story, about 3–5 minutes
+THE GAME – Botond & Nika's story, about 4–6 minutes
   Teamwork puzzles: the two players can never be more than a screen apart,
   and three obstacles need both of them:
     - Coloured plates open the gate of the same colour while someone
@@ -61,12 +67,34 @@ THE GAME – Botond & Nika's story, about 3–5 minutes
      ready: first tear off the old wallpaper, then paint the walls (sage
      green, it gives nothing away). Walking and jumping in front of the
      wall does the work; the top of the wall needs one of you standing on
-     the other's head. Then out into the back garden, where the crate waits.
+     the other's head. Then out into the back garden: "It's time, let's
+     drive to the hospital!" Both walk to the car.
+  6. The drive to Södertälje sjukhus (top-down, like a taxi game), along the
+     real route: Sannadalsvägen, Sandbäcksvägen, Dånviksvägen, Stationsvägen,
+     Salemsvägen, the on-ramp to E4/E20, the exit to Södertälje, Erik
+     Dahlbergs väg and Rosenborgsgatan (the motorway is shortened). The GPS
+     banner at the top shows the next turn and the blue line the way.
+       Botond  R2 gas, L2 brake (hold it when stopped to reverse),
+               left stick or d-pad steers
+               keyboard: W gas, S brake / reverse, A / D steer
+       Nika    cramps come more and more often: the view closes in around
+               the car. Press the button that pops up (✕ ○ □ △) and the
+               view opens again; a wrong button makes it worse.
+               keyboard: ↓ = ✕   → = ○   ← = □   ↑ = △
+     Coins on the road +1; driving through a red light −2 (the lights may
+     turn red as you come). The timer starts at 1:30, blinks orange under a
+     minute and red under 45 seconds; a good drive takes about a minute.
+     If the time runs out, the car starts steering along the route by itself
+     and the cramps stop, so nobody gets stuck.
+     At the hospital, park in one of the green bays near the main entrance:
+     straight in, and stand still for a moment.
+  7. The maternity corridor at the hospital, where the crate waits.
      BOTH players jump into it: 3-2-1, the reveal, and a hug.
   - Nobody can die. Enemies just bounce you. Falling = instant respawn.
 
 FILES YOU CAN EDIT (Notepad is fine)
-  config.js   – reveal texts, colours, music, crate rule
+  config.js   – reveal texts, colours, music, crate rule; optionally
+                drive: { carColor: "#3f7a5a", crampText: "Cramp!" }
   level.js    – the level map (or press F2 in the operator menu for the
                 editor; Ctrl+S in the editor downloads a new level.js)
   assets/player1.png, assets/player2.png – the characters
@@ -76,6 +104,7 @@ FOR DEVELOPERS (needs Node.js; not needed to play)
   node tools/make-sprites.js   redraws the characters in assets/ (colours
                                and looks are at the top of the file)
   node tools/test-game.js      plays the whole game through headlessly
+                               (including an autopilot drive to the hospital)
 
 REPLACING THE CHARACTERS
   See sprite-templates/. Each character is ONE png: 6 frames side by side,
@@ -85,3 +114,10 @@ REPLACING THE CHARACTERS
   Optional: player1_A.png / player1_B.png (same layout) = how the character
   looks after the pink / blue reveal. Without them the game tints the
   characters automatically.
+
+CONTROLLERS FOR THE DRIVE (Windows, Chrome or Edge)
+  A DualShock 4 or DualSense over Bluetooth shows up as a "standard" gamepad:
+  R2 / L2 are read as analogue triggers, ✕ ○ □ △ as buttons 0 1 2 3. In the
+  operator menu the live input test shows gas / brake / steer for player 1
+  and the face buttons for player 2 – check them before the party. If a pad
+  shows "(non-standard!)", the buttons may be numbered differently.
