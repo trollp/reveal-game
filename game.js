@@ -832,11 +832,11 @@ function drawLiving() {
   for (let i = 0; i < 28; i++) { const x = i * W / 28 + 12, y = oy + 16 + Math.sin(x / W * Math.PI * 6) * -6; ctx.fillStyle = `rgba(255,214,140,${0.6 + 0.4 * Math.sin(time * 3 + i)})`; ctx.beginPath(); ctx.arc(ox + x, y, 3, 0, 7); ctx.fill(); }
   // pictures: Courage, and the three flags: Hungary, Ukraine, Sweden
   const frame = (x, y, w, h) => { ctx.fillStyle = '#5a4632'; ctx.fillRect(x - 3, y - 3, w + 6, h + 6); ctx.fillStyle = '#f6f2ea'; ctx.fillRect(x, y, w, h); };
-  frame(ox + 612, oy + 48, 46, 34);
-  ctx.fillStyle = '#7fb3d9'; ctx.fillRect(ox + 612, oy + 68, 46, 14);
-  ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(ox + 634, oy + 52); ctx.lineTo(ox + 634, oy + 68); ctx.lineTo(ox + 646, oy + 68); ctx.fill();
-  ctx.fillStyle = '#c0392b'; ctx.fillRect(ox + 624, oy + 68, 26, 4);
-  const fx = ox + 492, fyy = oy + 36;
+  frame(ox + 612, oy + 62, 46, 34);
+  ctx.fillStyle = '#7fb3d9'; ctx.fillRect(ox + 612, oy + 82, 46, 14);
+  ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(ox + 634, oy + 66); ctx.lineTo(ox + 634, oy + 82); ctx.lineTo(ox + 646, oy + 82); ctx.fill();
+  ctx.fillStyle = '#c0392b'; ctx.fillRect(ox + 624, oy + 82, 26, 4);
+  const fx = ox + 594, fyy = oy + 36;                                                     // the flags, in a row above the boat
   frame(fx, fyy, 22, 15); ctx.fillStyle = '#ce2939'; ctx.fillRect(fx, fyy, 22, 5); ctx.fillStyle = '#477050'; ctx.fillRect(fx, fyy + 10, 22, 5);
   frame(fx + 30, fyy, 22, 15); ctx.fillStyle = '#0057b7'; ctx.fillRect(fx + 30, fyy, 22, 8); ctx.fillStyle = '#ffd700'; ctx.fillRect(fx + 30, fyy + 8, 22, 7);
   frame(fx + 60, fyy, 22, 15); ctx.fillStyle = '#006aa7'; ctx.fillRect(fx + 60, fyy, 22, 15); ctx.fillStyle = '#fecc00'; ctx.fillRect(fx + 67, fyy, 3, 15); ctx.fillRect(fx + 60, fyy + 6, 22, 3);
