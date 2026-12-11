@@ -578,6 +578,11 @@ function testJump(where) {
 // Secret test keys on the title screen: a number key starts the game at that part of the story.
 // Nothing on screen mentions them (see README).
 const SECTIONS = { 1: 44, 2: 82, 3: 117, 4: 'sail', 5: 166, 6: 'nursery', 7: 'living', 8: 'garden', 9: 'drive', 0: 'hospital' };
+const SECTION_KEYS = { KeyZ: 'home', KeyX: 'night', KeyC: 'nappy', KeyV: 'pram', KeyB: 'family' };
+function jumpLater(where) {           // after the hospital: everything before counts as done
+  testJump('hospital');
+  ({ home: startDriveHome, night: startNight, nappy: startNappy, pram: startPram, family: () => { leaveDrive(); startFamilySail(); } })[where]();
+}
 function jumpTo(n) {
   const where = SECTIONS[n];
   if (where === 'garden' || where === 'drive' || where === 'hospital') return testJump(where);
@@ -602,7 +607,7 @@ function startGame() {
   playMusic(C.music);
 }
 function toTitle() {
-  engineStop(); drive = null;
+  engineStop(); drive = null; scene = null;
   resetStory();
   buildWorld(); players = [makePlayer(0), makePlayer(1)];
   palFrom = palTo = 'N'; palT = 1; revealT = -1; state = 'title'; updateCamera(0, true);
@@ -621,6 +626,7 @@ function update(dt) {
     // operator menu: HOLD O for 2 seconds (a stray tap must never show the answer)
     opHold = keys.has('KeyO') ? opHold + dt : 0;
     if (opHold >= 2) { opHold = 0; state = 'operator'; }
+    else if (Object.keys(SECTION_KEYS).some(k => kp(k))) { jumpLater(SECTION_KEYS[Object.keys(SECTION_KEYS).find(k => kp(k))]); pressedKeys.clear(); return; }
     else if (Object.keys(SECTIONS).some(n => kp('Digit' + n) || kp('Numpad' + n))) {
       const n = Object.keys(SECTIONS).find(n => kp('Digit' + n) || kp('Numpad' + n));
       jumpTo(+n); pressedKeys.clear(); return;
@@ -683,6 +689,9 @@ function update(dt) {
   } else if (state === 'drive') {
     if (kp('Escape')) { toTitle(); pressedKeys.clear(); return; }
     updateDrive(dt);
+  } else if (state === 'scene') {
+    if (kp('Escape')) { toTitle(); pressedKeys.clear(); return; }
+    updateScene(dt); shake = Math.max(0, shake - dt);
   } else if (state === 'editor') {
     updateEditor(dt);
   }
@@ -1050,7 +1059,7 @@ function updateNursery(dt) {
     else {
       n.phase = 'done'; n.t = 0; SFX.fanfare();
       for (let i = 0; i < 16; i++) sparkle(256 * T + rnd(-40, 40), 13 * T + rnd(-30, 10));
-      showCard('All ready for littlevän.', null);
+      showCard('All ready for minivän.', null);
     }
   }
 }
@@ -1469,7 +1478,16 @@ function drawNursery() {
   ctx.fillStyle = '#f4f1ea'; ctx.fillRect(wx - 8, wy - 8, ww + 16, wh + 16);
   const g = ctx.createLinearGradient(0, wy, 0, wy + wh); g.addColorStop(0, '#9fb3cf'); g.addColorStop(1, '#dde6f0'); ctx.fillStyle = g; ctx.fillRect(wx, wy, ww, wh);
   ctx.fillStyle = '#eef3fa'; ctx.fillRect(wx, wy + wh - 14, ww, 14);
-  for (let i = 0; i < 6; i++) { const ph = 40 + hash(i, 4) * 25; ctx.fillStyle = '#24513a'; ctx.beginPath(); ctx.moveTo(wx + 8 + i * 22, wy + wh - 10); ctx.lineTo(wx + 19 + i * 22, wy + wh - 10 - ph); ctx.lineTo(wx + 30 + i * 22, wy + wh - 10); ctx.fill(); ctx.fillStyle = '#f4f8fc'; ctx.beginPath(); ctx.moveTo(wx + 14 + i * 22, wy + wh - 10 - ph * 0.6); ctx.lineTo(wx + 19 + i * 22, wy + wh - 10 - ph); ctx.lineTo(wx + 24 + i * 22, wy + wh - 10 - ph * 0.6); ctx.fill(); }   // snowy pines outside
+  ctx.save(); ctx.beginPath(); ctx.rect(wx, wy, ww, wh); ctx.clip();               // snowy spruces, inside the glass
+  for (let i = 0; i < 5; i++) {
+    const tx = wx + 14 + i * (ww - 28) / 4, base = wy + wh - 10, th = 38 + hash(i, 4) * 20, hw = 10 + hash(i, 6) * 3;
+    for (let k = 0; k < 3; k++) {
+      const by = base - k * th * 0.28, w = hw * (1 - k * 0.22), h = th * 0.45;
+      ctx.fillStyle = '#24513a'; ctx.beginPath(); ctx.moveTo(tx - w, by); ctx.lineTo(tx, by - h); ctx.lineTo(tx + w, by); ctx.fill();
+      ctx.fillStyle = '#f4f8fc'; ctx.beginPath(); ctx.moveTo(tx - w * 0.45, by - h * 0.55); ctx.lineTo(tx, by - h); ctx.lineTo(tx + w * 0.45, by - h * 0.55); ctx.fill();
+    }
+  }
+  ctx.restore();
   ctx.fillStyle = '#ffffff'; for (let i = 0; i < 20; i++) ctx.fillRect(wx + (hash(i, 3) * ww + time * 5) % ww, wy + (hash(i, 5) * wh + time * (14 + hash(i, 8) * 12)) % wh, 2, 2);
   ctx.fillStyle = '#f4f1ea'; ctx.fillRect(wx + ww / 2 - 3, wy, 6, wh); ctx.fillRect(wx, wy + wh / 2 - 3, ww, 6);
   ctx.fillStyle = '#e2ddd2'; ctx.fillRect(wx - 14, wy + wh + 8, ww + 28, 6);                  // sill
@@ -1622,6 +1640,10 @@ function windCourse(x) {
   return d;
 }
 function windAt(x, y, t) {             // true wind: changes along the course, shifts, strength and gusts
+  if (sail && sail.family) {            // the family trip: a gentle, steady breeze on the beam
+    const dir = 1.45 + 0.1 * Math.sin(t * 0.07);
+    return { dir, speed: SEA.tws * (0.72 + 0.06 * Math.sin(t * 0.11)), gust: 0 };
+  }
   const dir = windCourse(x) + 0.22 * Math.sin(t * 0.09) + 0.1 * Math.sin(t * 0.31 + 1.3);
   const strength = 0.95 + 0.3 * Math.sin(t * 0.06 + 0.7) + 0.12 * Math.sin(t * 0.17 + x / 700);   // ~5.5 to 11 kn, gusts on top
   const c = Math.cos(dir), sn = Math.sin(dir);
@@ -1744,7 +1766,8 @@ function updateSail(dt) {
     s.night = clamp((s.at - NIGHT_AT) / NIGHT_LEN, 0, 1);
     if (s.at > STAR_AT && !s.starP) { s.starP = { x0: VW * 0.86, y0: 50, t: 0 }; tone(2093, 1.2, 'triangle', 0.025, 1568); }
     if (s.starP) s.starP.t += dt;
-    if (s.at > LEAVE_AT && !fade) startFade(arriveRonninge, 'You got your own home.', null, 2.4);
+    if (s.family) { if (s.at > LEAVE_AT && !s.final) { s.final = true; SFX.lullaby(); } }
+    else if (s.at > LEAVE_AT && !fade) startFade(arriveRonninge, 'You got your own home.', null, 2.4);
   }
   // wake, wind streaks, effects
   s.wakeT -= dt;
@@ -1884,6 +1907,10 @@ function drawBoatTop(x, y, s) {
   const ww = s.boom > 0 ? -1 : 1, hike = ah * 3;
   ctx.fillStyle = '#2a1d15'; ctx.beginPath(); ctx.arc(-14, ww * (3 + hike) + dy, 3.6, 0, 7); ctx.fill();
   ctx.fillStyle = '#e3a25c'; ctx.beginPath(); ctx.arc(-8, ww * (4.5 + hike) + dy, 3.6, 0, 7); ctx.fill();
+  if (s.family) {                        // minivän in a tiny orange life jacket, between you
+    ctx.fillStyle = '#f39c32'; ctx.beginPath(); ctx.arc(-11, ww * (0.5 + hike * 0.5) + dy, 2.8, 0, 7); ctx.fill();
+    ctx.fillStyle = '#f7d9c4'; ctx.beginPath(); ctx.arc(-11, ww * (0.5 + hike * 0.5) + dy, 1.5, 0, 7); ctx.fill();
+  }
   // heeled mast: seen from above, the masthead leans out to leeward
   const mtx = 6, mty = lee * ah * 20 + dy;
   if (ah > 0.05) { ctx.strokeStyle = 'rgba(200,205,210,0.9)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(6, dy); ctx.lineTo(mtx, mty); ctx.stroke(); }
@@ -2330,7 +2357,7 @@ function updateDrive(dt) {
   }
   const go = d.phase === 'go';
   if (go) d.t += dt;
-  const left = DRIVE_TIME - d.t;
+  const left = (d.home ? 1e9 : DRIVE_TIME) - d.t;
   if (go && left < 10 && left > 0 && Math.ceil(left) !== d.tick) { d.tick = Math.ceil(left); tone(1046, 0.08, 'square', 0.04); }
   if (go && left <= 0 && !d.assist) { d.assist = true; drivePop('Hurry!', '#ff5a5a', true); tone(392, 0.3, 'square', 0.06); tone(330, 0.4, 'square', 0.06, null, 0.25); }
   // ---- input
@@ -2392,7 +2419,7 @@ function updateDrive(dt) {
     }
   }
   if (hit > 0.5) {
-    if (Math.abs(d.v) > 70 && d.bumpT <= 0) { SFX.bump(); noise(0.12, 0.08, 0, false, 700); d.bumpT = 0.5; d.shake = Math.min(0.35, Math.abs(d.v) / 1200); }
+    if (Math.abs(d.v) > 70 && d.bumpT <= 0) { SFX.bump(); noise(0.12, 0.08, 0, false, 700); d.bumpT = 0.5; d.bumped = true; d.shake = Math.min(0.35, Math.abs(d.v) / 1200); }
     d.v *= Math.pow(0.02, dt * 4);
     if (Math.abs(d.v) > 120) d.v *= 0.6;
   }
@@ -2403,7 +2430,7 @@ function updateDrive(dt) {
     if (best > 400 * 400) for (let i = 0; i < S.length; i++) { const q = (S[i].x - d.x) ** 2 + (S[i].y - d.y) ** 2; if (q < best) { best = q; bi = i; } }
     const prevS = d.s;
     d.idx = bi; d.s = S[bi].s; d.m = S[bi].m;
-    const wrong = Math.cos(angDiff(d.h, S[bi].h)) < -0.25 && d.v > 30 && !d.inLot;
+    const wrong = Math.cos(angDiff(d.h, S[bi].h + (d.home ? Math.PI : 0))) < -0.25 && d.v > 30 && !d.inLot;
     d.wrongT = wrong ? d.wrongT + dt : Math.max(0, d.wrongT - dt * 2);
     // traffic lights
     for (const L of d.lights) {
@@ -2425,7 +2452,7 @@ function updateDrive(dt) {
   // ---- cramps: 5-6 s each, more and more often. The darkness keeps growing (strongest
   // in the middle of the cramp); every press of the right button pushes it back.
   const prog = clamp(d.t / 60, 0, 1);
-  if (go && !d.assist) {
+  if (go && !d.assist && !d.home) {
     if (!d.cramp && d.t >= d.nextCramp) {
       let b; do b = Math.floor(Math.random() * 4); while (b === d.lastBtn);
       d.cramp = { btn: b, t: 0, len: rnd(CRAMP.min, CRAMP.max), hits: 0, hitT: 0 };
@@ -2449,9 +2476,10 @@ function updateDrive(dt) {
     }
   } else d.cramp = null;
   if (!d.cramp) d.vig = Math.min(1, d.vig + dt * 1.6);
+  if (d.home) updateHomeCalm(d, dt, go, steer, brake);
   // ---- parking
   d.near = null;
-  if (d.inLot && go) {
+  if (d.inLot && go && !d.home) {
     const late = left < -20;
     for (const sp of RT.spots) {
       if (!sp.free) continue;
@@ -2473,7 +2501,7 @@ function updateDrive(dt) {
   }
   if (d.phase === 'parked') {
     d.endT += dt;
-    if (d.endT > 1.6 && !fade && !d.fading) { d.fading = true; startFade(enterHospital, 'Södertälje Hospital', null, 1.6); }
+    if (d.endT > 1.6 && !fade && !d.fading) { d.fading = true; startFade(d.home ? startNight : enterHospital, d.home ? 'The first night' : 'Södertälje Hospital', null, 1.6); }
   }
   for (const k of d.skid) { k.life -= dt; if (k.spark) { k.x += k.vx * dt; k.y += k.vy * dt; } }
   d.skid = d.skid.filter(k => k.life > 0);
@@ -2507,7 +2535,7 @@ function babyCry() {                  // three little "waaah"s
 }
 const HOSP_DOORS_X = (HOSP_ROOM.col + 2) * T + 22 * T - 62;      // middle of the FÖRLOSSNING doors
 // The end of level 2: the nurses take them in through the delivery ward doors, a baby cries,
-// and they come out again holding littlevän.
+// and they come out again holding minivän.
 function updateHospEnd(dt) {
   if (!inHosp || fade) return;
   if (!hospEnd) {
@@ -2546,6 +2574,7 @@ function updateHospEnd(dt) {
       if (n.walk) { n.face = Math.sign(n.home - n.x); n.x += n.face * Math.min(70 * dt, Math.abs(n.home - n.x)); } else n.face = -1;
     }
     if (!h.arrT && at()) { h.arrT = h.t; SFX.lullaby(); }
+    if (h.arrT && h.t > h.arrT + 7 && !fade && !h.left) { h.left = true; startFade(startDriveHome, 'Going home', 'All three of you', 1.8); }
     if (h.arrT) {
       heartT -= dt; if (heartT <= 0) { spawnHeart(); heartT = 0.6; }
       if (Math.random() < dt * 30) {               // gold, cream and green: nothing that hints at anything
@@ -2570,7 +2599,7 @@ function drawBelly() {                // in sprite space, facing right, feet at 
   ctx.fillStyle = '#20283f'; ctx.fillRect(1, -14.5, 6, 1);
   ctx.fillStyle = 'rgba(255,255,255,0.14)'; ctx.fillRect(5, -22, 2, 2);
 }
-function drawBaby() {                 // littlevän, in a cream blanket, in Nika's arms
+function drawBaby() {                 // minivän, in a cream blanket, in Nika's arms
   ctx.fillStyle = '#fff3c4'; ctx.beginPath(); ctx.ellipse(4, -22, 9, 5, -0.15, 0, 7); ctx.fill();
   ctx.fillStyle = '#e8d9a4'; ctx.fillRect(-2, -21, 10, 1.5);
   ctx.fillStyle = '#fff3c4'; ctx.beginPath(); ctx.arc(11, -25, 4.6, 0, 7); ctx.fill();
@@ -2582,8 +2611,7 @@ function drawHospEnd() {
   const h = hospEnd; if (!h || !h.arrT || h.t < h.arrT + 2) return;
   const a = clamp((h.t - h.arrT - 2) / 0.8, 0, 1), s = 0.85 + 0.15 * easeOutBack(a);
   ctx.globalAlpha = a; ctx.save(); ctx.translate(VW / 2, 70); ctx.scale(s, s);
-  bigText('See you very soon,', 0, 0, 40, '#ffffff', '#2c4a6e');
-  bigText('littlevän!', 0, 48, 40, '#ffffff', '#2c4a6e'); ctx.restore();
+  bigText('Now you are three!', 0, 0, 40, '#ffffff', '#2c4a6e'); ctx.restore();
   ctx.globalAlpha = 1;
 }
 
@@ -2911,7 +2939,7 @@ function drawDriveHUD() {
   // coins
   drawCoin(14, 10, time * 2); smallText('× ' + score, 38, 30, 20);
   // timer: orange and blinking under a minute, red under 45 seconds
-  {
+  if (!d.home) {
     const sec = Math.max(0, Math.ceil(left)), txt = Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
     const blink = left < 60 && Math.floor(time * (left < 45 ? 4 : 2.5)) % 2 === 0;
     const col = left < 45 ? (blink ? '#ff3b30' : '#ffd0cc') : left < 60 ? (blink ? '#ff9500' : '#ffe0b0') : '#ffffff';
@@ -2922,7 +2950,9 @@ function drawDriveHUD() {
   {
     let man = RT.mans.find(mn => mn.s > d.s + 5) || RT.mans[RT.mans.length - 1], dist = Math.max(0, man.m - d.m), icon = man.icon, text = man.text, top = fmtDist(dist);
     if (d.inLot || d.s > RT.len - 40) { icon = 'park'; top = 'Park'; text = 'in a free spot near the main entrance'; }
+    if (d.home) { icon = d.idx < 40 ? 'flag' : 'straight'; top = d.idx < 40 ? 'Stop at home' : fmtDist(Math.max(0, d.m)); text = 'Home: Barrstigen 5, Rönninge'; }
     else if (d.wrongT > 1) { icon = 'uturn'; top = 'Turn around'; text = 'when it is safe'; }
+    if (d.home && d.wrongT > 1) { icon = 'uturn'; top = 'Turn around'; text = 'when it is safe'; }
     const bw = 380, bx = VW / 2 - bw / 2, by = 8;
     ctx.fillStyle = '#0f6b42'; rrect(bx, by, bw, 60, 10); ctx.fill();
     ctx.fillStyle = '#0b5534'; rrect(bx, by, 64, 60, 10); ctx.fill(); ctx.fillRect(bx + 50, by, 14, 60);
@@ -2933,7 +2963,7 @@ function drawDriveHUD() {
     smallText(t2 === text ? text : t2 + '…', bx + 78, by + 50, 14, '#d6f5e3');
     // then...
     const nx = RT.mans[RT.mans.indexOf(man) + 1];
-    if (nx && !d.inLot && dist < 120 && nx.m - man.m < 300) { ctx.fillStyle = '#0b5534'; rrect(bx, by + 60, 150, 26, 6); ctx.fill(); smallText('Then', bx + 10, by + 78, 13, '#d6f5e3'); drawMini(nx.icon, bx + 70, by + 73); }
+    if (nx && !d.home && !d.inLot && dist < 120 && nx.m - man.m < 300) { ctx.fillStyle = '#0b5534'; rrect(bx, by + 60, 150, 26, 6); ctx.fill(); smallText('Then', bx + 10, by + 78, 13, '#d6f5e3'); drawMini(nx.icon, bx + 70, by + 73); }
   }
   // minimap, north up
   {
@@ -2942,7 +2972,8 @@ function drawDriveHUD() {
     const mp = p => [x0 + 5 + (p.x - mm.x0) * mm.k, y0 + 5 + (p.y - mm.y0) * mm.k];
     ctx.lineWidth = 3; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.beginPath(); S.forEach((p, i) => { if (i % 4) return; const [x, y] = mp(p); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.stroke();
-    ctx.strokeStyle = '#4d90fe'; ctx.beginPath(); for (let i = d.idx; i < S.length; i += 4) { const [x, y] = mp(S[i]); i === d.idx ? ctx.moveTo(x, y) : ctx.lineTo(x, y); } ctx.stroke();
+    ctx.strokeStyle = '#4d90fe'; ctx.beginPath(); for (let i = d.idx; d.home ? i >= 0 : i < S.length; i += d.home ? -4 : 4) { const [x, y] = mp(S[i]); i === d.idx ? ctx.moveTo(x, y) : ctx.lineTo(x, y); } ctx.stroke();
+    if (d.home) { const [hx0, hy0] = mp(S[0]); ctx.fillStyle = '#ffe9a8'; ctx.beginPath(); ctx.moveTo(hx0 - 5, hy0); ctx.lineTo(hx0, hy0 - 5); ctx.lineTo(hx0 + 5, hy0); ctx.fill(); ctx.fillRect(hx0 - 4, hy0, 8, 5); }
     ctx.lineCap = 'butt'; ctx.lineJoin = 'miter';
     const [hx, hy] = mp(S[S.length - 1]); ctx.fillStyle = '#ff5a5a'; ctx.fillRect(hx - 4, hy - 4, 8, 8); ctx.fillStyle = '#fff'; ctx.fillRect(hx - 1, hy - 3, 2, 6); ctx.fillRect(hx - 3, hy - 1, 6, 2);
     const [cx, cy] = mp(d); ctx.fillStyle = '#ffe14a'; ctx.beginPath(); ctx.arc(cx, cy, 4 + Math.sin(time * 6), 0, 7); ctx.fill();
@@ -2970,10 +3001,13 @@ function drawDriveHUD() {
     smallText('keys: W gas · S brake · A / D', 18, VH - 20, 11, 'rgba(255,255,255,0.7)');
     ctx.globalAlpha = 1;
     const x0 = VW - 198;
+    if (d.home) { ctx.globalAlpha = 1; drawRockMeter(VW - 76, VH - 82, d, NAMES[1] + ': rock minivän'); drawSleepBar(8, 64, d.calm, 'Minivän sleeping'); }
+    else {
     ctx.globalAlpha = d.cramp ? 1 : help; ctx.fillStyle = 'rgba(0,0,0,0.4)'; rrect(x0, VH - 92, 190, 84, 8); ctx.fill();
     smallText(NAMES[1] + ': cramps!', x0 + 10, VH - 72, 14, '#ffd27a');
     smallText('hammer the button shown', x0 + 10, VH - 54, 12);
     for (let b = 0; b < 4; b++) { drawBtnIcon(x0 + 26 + b * 44, VH - 30, 12, b, d.cramp && d.cramp.btn === b ? 1 : 0.55); smallText(BTN_KEY[b], x0 + 42 + b * 44, VH - 18, 10, 'rgba(255,255,255,0.7)'); }
+    }
     ctx.globalAlpha = 1;
   }
   // the cramp prompt, above the car (visible even when the view is nearly black)
@@ -2992,12 +3026,12 @@ function drawDriveHUD() {
   if (d.near && d.phase === 'go') {
     const n = d.near, msg = n.posOk && n.angOk ? (Math.abs(d.v) < 30 ? 'Perfect – hold it…' : 'Stop here!') : !n.angOk ? 'Straighten up in the bay' : 'Pull right into the bay';
     smallText(msg, VW / 2, VH - 58, 16, n.posOk && n.angOk ? '#9dff9a' : '#ffd27a', 'center');
-  } else if (d.inLot && d.phase === 'go') smallText('Park in one of the green bays', VW / 2, VH - 58, 15, '#ffd27a', 'center');
+  } else if (d.inLot && d.phase === 'go' && !d.home) smallText('Park in one of the green bays', VW / 2, VH - 58, 15, '#ffd27a', 'center');
   if (d.assist && d.phase === 'go' && !d.inLot) smallText("Time's up – the car helps you along", VW / 2, 96, 13, '#ffb3a8', 'center');
   if (d.phase === 'ready') {
     const n = 3 - Math.floor(d.pt), ph = d.pt % 1, s = 1 + 0.6 * Math.max(0, 1 - ph * 5);
     ctx.save(); ctx.translate(VW / 2, VH * 0.42); ctx.scale(s, s); bigText(String(n), 0, 20, 64, '#fff', '#333'); ctx.restore();
-    smallText('To Södertälje sjukhus · about 12 km', VW / 2, VH * 0.42 + 54, 15, '#ffffff', 'center');
+    smallText(d.home ? 'Home to Rönninge · drive gently, minivän is asleep' : 'To Södertälje sjukhus · about 12 km', VW / 2, VH * 0.42 + 54, 15, '#ffffff', 'center');
   } else if (d.t < 0.8 && d.phase === 'go') { ctx.globalAlpha = 1 - d.t / 0.8; bigText('GO!', VW / 2, VH * 0.42 + 20, 64, '#9dff9a', '#14401f'); ctx.globalAlpha = 1; }
   // pops
   for (const q of d.pops) {
@@ -3008,6 +3042,543 @@ function drawDriveHUD() {
   }
 }
 function drawMini(icon, x, y) { ctx.save(); ctx.translate(x, y); ctx.scale(0.45, 0.45); drawNavIcon(icon, 0, 0); ctx.restore(); }
+
+// ======================================================= AT HOME WITH MINIVÄN
+// After the hospital: the drive home (in the drive code above, "home" mode), then
+// four little scenes of their own: the first night, nappy time, the first walk with
+// the pram, and sailing to Ekholmen again, all three of you. Nothing here hints at
+// pink or blue: the baby things are cream, yellow, mint and orange.
+let scene = null;
+const ROCK = 1.3;                  // one swing of the rocking rhythm, there and back (s)
+const NIGHT_FLOOR = 372, NURSERY_GY = 372;
+
+// a character in a scene: walks with the player's controls, can jump
+function scChar(i, x, gy) { return { i, x, y: gy, gy, vx: 0, vy: 0, face: 1, ground: true, anim: 0, stun: 0, hold: null, cheer: false }; }
+function scMove(c, dt, minX, maxX, o = {}) {
+  const I = inp[c.i], speed = o.speed || 200;
+  c.stun = Math.max(0, c.stun - dt);
+  const dir = c.stun > 0 || o.frozen ? 0 : (I.right ? 1 : 0) - (I.left ? 1 : 0);
+  c.vx = dir * speed; if (dir) c.face = dir;
+  if (o.jump !== false && I.jumpP && c.ground && c.stun <= 0 && !o.frozen) { c.vy = -560; c.ground = false; SFX.jump(); }
+  c.vy += 1500 * dt; c.y += c.vy * dt;
+  if (c.y >= c.gy) { c.y = c.gy; c.vy = 0; c.ground = true; }
+  c.x = clamp(c.x + c.vx * dt, minX, maxX);
+  c.anim += Math.abs(c.vx) * dt / 18;
+}
+function scDraw(c, ox = 0, extra) {
+  const S = sprites[c.i];
+  let f = 0;
+  if (!c.ground) f = 4; else if (Math.abs(c.vx) > 15) f = [1, 2, 3, 2][Math.floor(c.anim) % 4]; else if (c.cheer) f = Math.floor(time * 3 + c.i) % 2 ? 5 : 0;
+  ctx.save(); ctx.translate(Math.round(c.x - ox), Math.round(c.y)); if (c.face < 0) ctx.scale(-1, 1);
+  if (c.stun > 0) ctx.rotate(Math.sin(time * 30) * 0.07);
+  if (S.ok) { const fw = S.base.width / 6; ctx.drawImage(S.base, f * fw, 0, fw, S.base.height, -16, -48, 32, 48); }
+  else { ctx.fillStyle = c.i ? '#a066ff' : '#ffaa22'; ctx.fillRect(-12, -44, 24, 44); }
+  if (worn.cap === c.i) drawCap(1, -42, 1);
+  if (extra) extra();
+  ctx.restore();
+}
+// rocking: press ← when the swing is at the left end, → at the right end
+function rockInput(o, I) {
+  const ph = (o.rockT % ROCK) / ROCK;
+  const press = I.left && !o.pl ? -1 : I.right && !o.pr ? 1 : 0;
+  o.pl = I.left; o.pr = I.right;
+  if (!press) return 0;
+  const want = press > 0 ? 0.25 : 0.75, err = Math.abs(((ph - want + 1.5) % 1) - 0.5);
+  if (err < 0.11) { o.rockOk = 0.3; tone(press > 0 ? 659 : 587, 0.14, 'triangle', 0.03); return 1; }
+  o.rockBad = 0.3; return -1;
+}
+function drawRockMeter(x, y, o, label) {             // a little pendulum showing the rhythm
+  const ph = (o.rockT % ROCK) / ROCK, a = Math.sin(ph * Math.PI * 2) * 0.95;
+  ctx.fillStyle = 'rgba(0,0,0,0.45)'; rrect(x - 70, y - 14, 140, 66, 10); ctx.fill();
+  if (label) smallText(label, x, y + 2, 12, '#ffd27a', 'center');
+  ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y + 6, 36, Math.PI / 2 - 1, Math.PI / 2 + 1); ctx.stroke();
+  for (const sd of [-1, 1]) { ctx.fillStyle = (o.rockOk || 0) > 0 ? '#9dff9a' : 'rgba(255,255,255,0.5)'; ctx.beginPath(); ctx.arc(x + Math.sin(sd * 0.95) * 36, y + 6 + Math.cos(0.95) * 36, 4, 0, 7); ctx.fill(); }
+  smallText('←', x - 54, y + 44, 12, '#fff', 'center'); smallText('→', x + 54, y + 44, 12, '#fff', 'center');
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y + 6); ctx.lineTo(x + Math.sin(a) * 36, y + 6 + Math.cos(a) * 36); ctx.stroke();
+  ctx.fillStyle = (o.rockBad || 0) > 0 ? '#ff8a8a' : '#ffe14a'; ctx.beginPath(); ctx.arc(x + Math.sin(a) * 36, y + 6 + Math.cos(a) * 36, 6, 0, 7); ctx.fill();
+}
+function drawSleepBar(x, y, v, label) {
+  ctx.fillStyle = 'rgba(0,0,0,0.45)'; rrect(x, y, 170, 34, 8); ctx.fill();
+  smallText(label, x + 10, y + 14, 12, '#ffffff');
+  ctx.fillStyle = 'rgba(255,255,255,0.2)'; ctx.fillRect(x + 10, y + 20, 150, 7);
+  ctx.fillStyle = v > 0.5 ? '#9ed49a' : v > 0.25 ? '#ffd95a' : '#ff8a6a'; ctx.fillRect(x + 10, y + 20, 150 * clamp(v, 0, 1), 7);
+}
+function scPop(text, x, y, col = '#ffffff') { scene.pops.push({ text, x, y, col, t: 0 }); }
+function drawScPops(ox = 0) {
+  for (const q of scene.pops) {
+    ctx.globalAlpha = clamp(Math.min(q.t / 0.15, (1.8 - q.t) / 0.4), 0, 1);
+    bigText(q.text, q.x - ox, q.y - q.t * 30, 20, q.col, '#222');
+    ctx.globalAlpha = 1;
+  }
+}
+// baby things (no pink, no blue)
+function drawThing(kind, x, y, k = 1) {
+  ctx.save(); ctx.translate(x, y); ctx.scale(k, k);
+  if (kind === 'dummy') {
+    ctx.fillStyle = '#ffd95a'; ctx.beginPath(); ctx.ellipse(0, -6, 8, 5, 0, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#f2b05a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(0, -12, 4, 0, 7); ctx.stroke();
+    ctx.fillStyle = '#fff3c4'; ctx.beginPath(); ctx.arc(0, -2, 3, 0, 7); ctx.fill();
+  } else if (kind === 'bottle') {
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(-5, -20, 10, 20); ctx.fillStyle = '#fff6dc'; ctx.fillRect(-5, -11, 10, 11);
+    ctx.fillStyle = '#7fc8a9'; ctx.fillRect(-6, -24, 12, 5); ctx.fillStyle = '#f2d6a8'; ctx.beginPath(); ctx.ellipse(0, -26, 3, 3.5, 0, 0, 7); ctx.fill();
+  } else if (kind === 'mobile') {
+    ctx.strokeStyle = '#c9a06a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(-12, -20); ctx.lineTo(12, -20); ctx.moveTo(0, -26); ctx.lineTo(0, -20); ctx.stroke();
+    ctx.lineWidth = 1; ctx.beginPath(); for (const dx of [-10, 0, 10]) { ctx.moveTo(dx, -20); ctx.lineTo(dx, -10); } ctx.stroke();
+    ctx.fillStyle = '#ffd95a'; ctx.beginPath(); ctx.arc(-10, -7, 4, 0.6, 5.7); ctx.fill();                  // moon
+    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(-1, -7, 3, 0, 7); ctx.arc(2, -8, 3, 0, 7); ctx.fill();   // cloud
+    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(10, -13); ctx.lineTo(10, -5); ctx.lineTo(15, -5); ctx.fill(); ctx.fillStyle = '#c0392b'; ctx.fillRect(7, -5, 9, 2);   // a little Courage
+  } else if (kind === 'wipes') {
+    ctx.fillStyle = '#7fc8a9'; rrect(-10, -12, 20, 12, 3); ctx.fill(); ctx.fillStyle = '#ffffff'; ctx.fillRect(-5, -12, 10, 3);
+  } else if (kind === 'cream') {
+    ctx.fillStyle = '#fff3c4'; ctx.beginPath(); ctx.moveTo(-10, -4); ctx.lineTo(6, -8); ctx.lineTo(6, 0); ctx.lineTo(-10, -1); ctx.fill();
+    ctx.fillStyle = '#f2b05a'; ctx.fillRect(6, -7, 5, 6);
+  } else if (kind === 'nappy') {
+    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(-11, -12); ctx.lineTo(11, -12); ctx.lineTo(6, 0); ctx.lineTo(-6, 0); ctx.fill();
+    ctx.fillStyle = '#ffd95a'; ctx.fillRect(-12, -12, 4, 3); ctx.fillRect(8, -12, 4, 3);
+  }
+  ctx.restore();
+}
+const THING_NAME = { dummy: 'the dummy', bottle: 'the bottle', mobile: 'the mobile', wipes: 'wipes', cream: 'cream', nappy: 'a nappy' };
+function updateScene(dt) {
+  const sc = scene;
+  for (const q of sc.pops) q.t += dt;
+  sc.pops = sc.pops.filter(q => q.t < 1.8);
+  if (fade) return;                                    // nothing moves while the screen fades
+  sc.t += dt;
+  if (sc.kind === 'night') updateNight(dt);
+  else if (sc.kind === 'nappy') updateNappy(dt);
+  else if (sc.kind === 'pram') updatePram(dt);
+}
+function drawScene() {
+  if (scene.kind === 'night') drawNightScene();
+  else if (scene.kind === 'nappy') drawNappy();
+  else if (scene.kind === 'pram') drawPram();
+  drawParticles();
+}
+function leaveDrive() { engineStop(); drive = null; inHosp = false; hospEnd = null; nurses = null; particles.length = 0; capCur = null; capQueue = []; }
+
+// ---------------------------------------------------------------- 1. the drive home
+function startDriveHome() {
+  leaveDrive();
+  startDrive();
+  const d = drive, S = RT.S, i0 = S.length - 6, p = S[i0];
+  Object.assign(d, { x: p.x, y: p.y, h: p.h + Math.PI, idx: i0, s: p.s, m: p.m, home: true, calm: 1, wakes: 0, lights: [], rockT: 0, pl: false, pr: false, rockOk: 0, rockBad: 0, goodRocks: 0, bumped: false });
+  d.cam.x = p.x; d.cam.y = p.y; d.cam.a = d.h;
+}
+function updateHomeCalm(d, dt, go, steer, brake) {
+  d.rockOk = Math.max(0, d.rockOk - dt); d.rockBad = Math.max(0, d.rockBad - dt);
+  if (!go) return;
+  d.rockT += dt;
+  // sharp turns, hard braking, speeding and bumps all disturb the sleeper
+  const yaw = steer * 2.7 * clamp(Math.abs(d.v) / 80, 0, 1) / (1 + Math.abs(d.v) / 620), lat = Math.abs(d.v * yaw);
+  const kind = d.inLot ? 'lot' : RT.S[d.idx].kind;
+  let jolt = Math.max(0, lat - 420) / 500;
+  if (brake > 0.6 && d.v > 160) jolt += 0.5;
+  if (Math.abs(d.v) * KMH > DRIVE_LIMIT[kind] * 1.15) jolt += 0.15;
+  d.calm -= (0.02 + jolt * 0.35) * dt;
+  if (d.bumped) { d.bumped = false; d.calm -= 0.25; drivePop('Bump!', '#ffd27a'); }
+  const r = rockInput(d, inp[1]);
+  if (r > 0) { d.calm = Math.min(1, d.calm + 0.06); d.goodRocks++; } else if (r < 0) d.calm -= 0.015;
+  if (d.calm <= 0) { d.wakes++; d.calm = 0.55; babyCry(); drivePop('Waaah!', '#fff3c4', true); d.shake = 0.2; }
+  // home: stop in front of Barrstigen 5
+  if (d.idx <= 14 && Math.abs(d.v) < 40) {
+    d.parkT += dt;
+    if (d.parkT > 0.6) { d.phase = 'parked'; d.endT = 0; d.v = 0; SFX.fanfare(); drivePop(d.wakes ? 'Home!' : 'Home, still asleep!', '#9dff9a', true); }
+  } else d.parkT = 0;
+}
+
+// ---------------------------------------------------------------- 2. the first night
+const NIGHT_SPOTS = [[96, NIGHT_FLOOR], [64, 236], [258, NIGHT_FLOOR], [322, 262], [446, 306], [492, NIGHT_FLOOR]];
+const NIGHT_NEEDS = ['dummy', 'bottle', 'mobile', 'dummy'];
+const NIGHT_NAP = 5.5;               // seconds of sleep between wake-ups
+const CRIB_X = 612;
+function startNight() {
+  leaveDrive();
+  state = 'scene';
+  scene = { kind: 'night', t: 0, pops: [], b: scChar(0, 210, NIGHT_FLOOR), n: scChar(1, 700, NIGHT_FLOOR), wake: 0, awake: false, need: null, fuss: 0, slept: 0,
+    items: [], rockT: 0, pl: false, pr: false, rockOk: 0, rockBad: 0, mobile: false, cries: 0, done: false, endT: 0, wrongT: 0, swing: 0 };
+  scene.n.face = -1;
+  showCard('The first night', 'Shh… minivän is asleep', 4);
+}
+function nightWake(sc) {
+  sc.awake = true; sc.need = NIGHT_NEEDS[sc.wake]; sc.fuss = 0.15;
+  const spots = NIGHT_SPOTS.map((s, i) => i).sort(() => Math.random() - 0.5);
+  const kinds = ['dummy', 'bottle', 'mobile'].filter(k => k !== sc.need && !(k === 'mobile' && sc.mobile));
+  sc.items = [{ kind: sc.need, x: NIGHT_SPOTS[spots[0]][0], y: NIGHT_SPOTS[spots[0]][1] }]
+    .concat(kinds.map((k, j) => ({ kind: k, x: NIGHT_SPOTS[spots[j + 1]][0], y: NIGHT_SPOTS[spots[j + 1]][1] })));
+  tone(520, 0.4, 'sawtooth', 0.02, 440); scPop('Waaah!', CRIB_X, 250, '#fff3c4');
+}
+function updateNight(dt) {
+  const sc = scene, b = sc.b, n = sc.n;
+  sc.rockOk = Math.max(0, sc.rockOk - dt); sc.rockBad = Math.max(0, sc.rockBad - dt); sc.wrongT -= dt;
+  if (sc.done) {
+    sc.endT += dt; b.cheer = n.cheer = true;
+    if (sc.endT > 5 && !fade) startFade(startNappy, 'Nappy time!', null, 1.6);
+    return;
+  }
+  scMove(b, dt, 28, 540);
+  n.vx = 0; n.vy = 0;                                   // Nika stays at the crib and rocks it
+  sc.rockT += dt;
+  const r = rockInput(sc, inp[1]);
+  if (r) sc.swing = 1;
+  sc.swing = Math.max(0, sc.swing - dt * 0.8);
+  if (!sc.awake) {
+    sc.slept += dt;
+    if (sc.wake >= NIGHT_NEEDS.length && sc.slept >= NIGHT_NAP * (NIGHT_NEEDS.length + 1)) { sc.done = true; SFX.fanfare(); return; }
+    if (sc.wake < NIGHT_NEEDS.length && sc.slept >= NIGHT_NAP * (sc.wake + 1)) nightWake(sc);
+    return;
+  }
+  // awake: Nika's rocking keeps it from turning into a big cry; Botond finds what is needed
+  if (r > 0) sc.fuss = Math.max(0, sc.fuss - 0.08); else if (r < 0) sc.fuss += 0.02;
+  sc.fuss += 0.07 * dt;
+  if (sc.fuss >= 1) { sc.cries++; sc.fuss = 0.55; babyCry(); scPop('WAAAH!', CRIB_X, 240, '#ffd27a'); shake = 0.25; }
+  for (const it of sc.items) {
+    if (it.taken || b.hold || Math.abs(b.x - it.x) > 22 || b.y - 70 > it.y || b.y < it.y - 70) continue;
+    if (it.kind === sc.need) { it.taken = true; b.hold = it.kind; SFX.coin(); scPop('Found it!', b.x, b.y - 70, '#9dff9a'); }
+    else if (sc.wrongT <= 0) { sc.wrongT = 1.2; scPop('Not ' + THING_NAME[it.kind] + '…', b.x, b.y - 70, '#ffd0a0'); }
+  }
+  if (b.hold && b.x >= 520) {                           // to the crib
+    if (b.hold === 'mobile') { sc.mobile = true; SFX.lullaby(); }
+    else tone(784, 0.2, 'triangle', 0.04);
+    b.hold = null; sc.awake = false; sc.need = null; sc.items = []; sc.wake++; sc.fuss = 0;
+    scPop('Zzz…', CRIB_X, 250, '#ffffff');
+  }
+}
+function nightClock(sc) { return 22 + 8 * clamp(sc.slept / (NIGHT_NAP * (NIGHT_NEEDS.length + 1)), 0, 1); }
+let darkCan = null;
+function drawNightScene() {
+  const sc = scene, b = sc.b, n = sc.n, fy = NIGHT_FLOOR, dawn = sc.done ? clamp(sc.endT / 2.5, 0, 1) : clamp((nightClock(sc) - 29.4) / 0.6, 0, 1);
+  // the room
+  ctx.fillStyle = '#8fa39a'; ctx.fillRect(0, 0, VW, fy);
+  ctx.fillStyle = 'rgba(255,255,255,0.06)'; for (let x = 0; x < VW; x += 28) ctx.fillRect(x, 0, 14, fy);
+  ctx.fillStyle = '#8a6a4c'; ctx.fillRect(0, fy, VW, VH - fy); ctx.fillStyle = '#7a5c40'; for (let x = 0; x < VW; x += 64) ctx.fillRect(x, fy, 2, VH - fy);
+  // window: night, then sunrise
+  const wx = 24, wy = 120, ww = 96, wh = 110;
+  const sg = ctx.createLinearGradient(0, wy, 0, wy + wh);
+  sg.addColorStop(0, dawn > 0 ? `rgb(${lerp(20, 255, dawn) | 0},${lerp(28, 196, dawn) | 0},${lerp(60, 130, dawn) | 0})` : '#141c3c');
+  sg.addColorStop(1, dawn > 0 ? `rgb(255,${lerp(60, 230, dawn) | 0},${lerp(90, 170, dawn) | 0})` : '#2a3a6a');
+  ctx.fillStyle = '#f4efe6'; ctx.fillRect(wx - 6, wy - 6, ww + 12, wh + 12); ctx.fillStyle = sg; ctx.fillRect(wx, wy, ww, wh);
+  if (dawn < 1) { ctx.globalAlpha = 1 - dawn; ctx.fillStyle = '#fff6c8'; ctx.beginPath(); ctx.arc(wx + 70, wy + 30, 11, 0, 7); ctx.fill(); ctx.fillStyle = '#ffffff'; for (let i = 0; i < 9; i++) ctx.fillRect(wx + hash(i, 3) * ww, wy + hash(i, 5) * wh * 0.7, 2, 2); ctx.globalAlpha = 1; }
+  else { ctx.fillStyle = '#ffd95a'; ctx.beginPath(); ctx.arc(wx + 40, wy + wh - 10, 16, Math.PI, 0); ctx.fill(); }
+  ctx.fillStyle = '#f4efe6'; ctx.fillRect(wx + ww / 2 - 3, wy, 6, wh); ctx.fillRect(wx - 10, wy + wh + 4, ww + 20, 8);   // windowsill
+  // their bed, the toy box, the shelf, the dresser, the rug
+  ctx.fillStyle = '#5e4632'; ctx.fillRect(30, fy - 64, 10, 64); ctx.fillRect(196, fy - 40, 8, 40);
+  ctx.fillStyle = '#efe9df'; ctx.fillRect(36, fy - 52, 168, 20); ctx.fillStyle = '#7d8a77'; ctx.fillRect(90, fy - 56, 114, 22);
+  ctx.fillStyle = '#f7f3ea'; ctx.fillRect(42, fy - 62, 40, 12);
+  ctx.fillStyle = '#4a3828'; ctx.fillRect(36, fy - 32, 168, 6);
+  ctx.fillStyle = '#c9a06a'; ctx.fillRect(228, fy - 44, 62, 44); ctx.fillStyle = '#b08a58'; ctx.fillRect(228, fy - 44, 62, 6);
+  ctx.fillStyle = '#5e4632'; ctx.fillRect(296, 262, 56, 6); ctx.fillRect(300, 268, 3, 8); ctx.fillRect(345, 268, 3, 8);
+  ctx.fillStyle = '#d8cbb4'; ctx.fillRect(420, 312, 64, fy - 312); ctx.fillStyle = '#c4b59a'; ctx.fillRect(424, 330, 56, 2); ctx.fillRect(424, 350, 56, 2);
+  ctx.fillStyle = '#d9c9a0'; ctx.beginPath(); ctx.ellipse(500, fy + 6, 52, 7, 0, 0, 7); ctx.fill();
+  // the crib, rocking
+  const sw = Math.sin(((sc.rockT % ROCK) / ROCK) * Math.PI * 2) * 0.05 * sc.swing;
+  ctx.save(); ctx.translate(CRIB_X, fy); ctx.rotate(sw);
+  ctx.fillStyle = '#f4efe6'; ctx.fillRect(-52, -78, 104, 6); ctx.fillRect(-52, -18, 104, 6);
+  for (let x = -50; x <= 48; x += 11) ctx.fillRect(x, -78, 4, 66);
+  ctx.fillRect(-56, -96, 6, 96); ctx.fillRect(50, -96, 6, 96);
+  ctx.fillStyle = '#fff3c4'; ctx.beginPath(); ctx.ellipse(4, -30, 22, 7, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = '#f7d9c4'; ctx.beginPath(); ctx.arc(-18, -32, 6, 0, 7); ctx.fill();
+  if (!sc.awake) { ctx.fillStyle = '#5a4030'; ctx.fillRect(-20, -32, 3, 1); ctx.fillRect(-15, -32, 3, 1); }
+  else { ctx.fillStyle = '#5a4030'; ctx.beginPath(); ctx.arc(-17, -30, 1.6, 0, 7); ctx.fill(); }
+  ctx.restore();
+  if (sc.mobile) {                                      // the mobile over the crib, turning
+    ctx.strokeStyle = '#f4efe6'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(CRIB_X + 52, fy - 96); ctx.lineTo(CRIB_X + 52, fy - 150); ctx.lineTo(CRIB_X, fy - 150); ctx.stroke();
+    ctx.save(); ctx.translate(CRIB_X, fy - 124); ctx.scale(Math.cos(time * 0.8) * 0.4 + 0.8, 1); drawThing('mobile', 0, 0, 1.6); ctx.restore();
+  }
+  for (const it of sc.items) if (!it.taken) drawThing(it.kind, it.x, it.y, 1.1);
+  scDraw(n);
+  scDraw(b, 0, () => { if (b.hold) drawThing(b.hold, 10, -22, 0.9); ctx.fillStyle = '#3a3d44'; ctx.fillRect(8, -28, 10, 4); ctx.fillStyle = '#fff6c8'; ctx.fillRect(17, -29, 3, 6); });
+  // the dark, with Botond's torch, the moon and the little night light
+  if (dawn < 1) {
+    if (!darkCan) { darkCan = document.createElement('canvas'); darkCan.width = VW; darkCan.height = VH; }
+    const dc = darkCan.getContext('2d');
+    if (dc && dc.createRadialGradient) {
+      dc.globalCompositeOperation = 'source-over'; dc.clearRect(0, 0, VW, VH);
+      dc.fillStyle = `rgba(6,8,22,${0.93 * (1 - dawn)})`; dc.fillRect(0, 0, VW, VH);
+      dc.globalCompositeOperation = 'destination-out';
+      const hole = (x, y, r, a) => { const g = dc.createRadialGradient(x, y, r * 0.2, x, y, r); g.addColorStop(0, `rgba(0,0,0,${a})`); g.addColorStop(1, 'rgba(0,0,0,0)'); dc.fillStyle = g; dc.fillRect(x - r, y - r, r * 2, r * 2); };
+      hole(b.x + b.face * 70, b.y - 26, 105, 1); hole(b.x, b.y - 26, 46, 0.8);
+      hole(CRIB_X + 40, fy - 40, 110, 0.55); hole(wx + ww / 2, wy + wh / 2, 80, 0.5);
+      dc.globalCompositeOperation = 'source-over';
+      ctx.drawImage(darkCan, 0, 0);
+    }
+    ctx.fillStyle = 'rgba(255,240,190,0.07)'; ctx.beginPath(); ctx.moveTo(b.x + b.face * 18, b.y - 27); ctx.lineTo(b.x + b.face * 170, b.y - 90); ctx.lineTo(b.x + b.face * 170, b.y + 30); ctx.fill();
+  }
+  // what minivän needs, and how upset it is
+  if (sc.awake) {
+    const bx = CRIB_X - 10, by = fy - 150 + Math.sin(time * 3) * 3;
+    ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.ellipse(bx, by, 30, 22, 0, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.arc(bx + 6, by + 28, 5, 0, 7); ctx.arc(bx + 12, by + 38, 3, 0, 7); ctx.fill();
+    drawThing(sc.need, bx, by + 12, 1.3);
+    ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(CRIB_X - 50, fy - 196, 100, 8);
+    ctx.fillStyle = sc.fuss > 0.7 ? '#ff8a6a' : '#ffd95a'; ctx.fillRect(CRIB_X - 50, fy - 196, 100 * clamp(sc.fuss, 0, 1), 8);
+  }
+  drawScPops();
+  // the clock and who does what
+  const h = nightClock(sc) % 24, hh = Math.floor(h), mm = Math.floor((h - hh) * 6) * 10;
+  ctx.fillStyle = 'rgba(0,0,0,0.5)'; rrect(VW - 128, 8, 118, 48, 10); ctx.fill();
+  bigText(String(hh).padStart(2, '0') + ':' + String(mm).padStart(2, '0'), VW - 69, 44, 30, '#fff6c8', '#1b2a5a');
+  if (!sc.done) {
+    const help = sc.t < 14 || sc.awake ? 1 : 0.4;
+    ctx.globalAlpha = help;
+    ctx.fillStyle = 'rgba(0,0,0,0.45)'; rrect(8, 8, 300, 46, 8); ctx.fill();
+    smallText(NAMES[0] + ': find it by torchlight, bring it to the crib', 18, 27, 12, '#ffd27a');
+    smallText('A / D walk · W jump (some things are up high)', 18, 44, 11);
+    ctx.globalAlpha = 1;
+    drawRockMeter(VW - 76, 96, sc, NAMES[1] + ': rock the crib');
+  }
+  if (sc.done) {
+    const a = clamp((sc.endT - 0.5) / 0.8, 0, 1);
+    ctx.globalAlpha = a; bigText('Good morning!', VW / 2, 90, 40, '#ffffff', '#7a4a20');
+    smallText(sc.cries ? `You made it through the night (${sc.cries} big cr${sc.cries > 1 ? 'ies' : 'y'})` : 'Minivän slept like a dream', VW / 2, 124, 16, '#ffffff', 'center');
+    ctx.globalAlpha = 1;
+  }
+}
+
+// ---------------------------------------------------------------- 3. nappy time
+const NAPPY_BINS = [['wipes', 74], ['cream', 154], ['nappy', 234]];
+const NAPPY_ORDER = ['wipes', 'cream', 'nappy'];
+const NAPPY_COUNTER = 372, NAPPY_TABLE = 612, NAPPY_TIME = 50, NAPPY_GOAL = 3;
+function startNappy() {
+  state = 'scene'; particles.length = 0; capCur = null;
+  scene = { kind: 'nappy', t: 0, pops: [], b: scChar(0, 160, NURSERY_GY), n: scChar(1, 560, NURSERY_GY), counter: null, step: 0, changes: 0, left: NAPPY_TIME,
+    fT: 5, warn: 0, spray: 0, spot: 0, done: false, endT: 0, splashes: 0 };
+  scene.n.face = -1;
+  showCard('Nappy time!', 'Pass them along: wipes, cream, a fresh nappy', 4);
+}
+function updateNappy(dt) {
+  const sc = scene, b = sc.b, n = sc.n;
+  if (sc.done) { sc.endT += dt; b.cheer = n.cheer = true; if (sc.endT > 4.5 && !fade) startFade(startPram, 'Summer', 'Your first walk together', 2); return; }
+  sc.left -= dt;
+  if (sc.left <= 0 || sc.changes >= 5) { sc.done = true; SFX.fanfare(); return; }
+  scMove(b, dt, 30, 330, { jump: false }); scMove(n, dt, 412, 740, { jump: false });
+  // Botond: the shelves and the counter
+  if (inp[0].jumpP) {
+    const bin = NAPPY_BINS.find(([, x]) => Math.abs(b.x - x) < 30);
+    if (bin) { b.hold = bin[0]; SFX.push(); }
+    else if (b.x > 300 && b.hold) {
+      if (!sc.counter) { sc.counter = b.hold; b.hold = null; SFX.push(); } else scPop('Full!', NAPPY_COUNTER, 300, '#ffd0a0');
+    }
+  }
+  // Nika: the counter and the changing table
+  if (inp[1].jumpP) {
+    if (n.x < 444 && sc.counter && !n.hold) { n.hold = sc.counter; sc.counter = null; SFX.push(); }
+    else if (Math.abs(n.x - NAPPY_TABLE) < 56 && n.hold) {
+      if (n.hold === NAPPY_ORDER[sc.step]) {
+        sc.step++; SFX.coin(); n.hold = null;
+        if (sc.step === 3) { sc.changes++; sc.step = 0; sc.warn = 0; sc.spray = 0; sc.fT = rnd(4, 6); scPop('Fresh nappy!', NAPPY_TABLE, 270, '#9dff9a'); tone(1047, 0.2, 'triangle', 0.05, null, 0.1); }
+      } else { scPop(NAPPY_ORDER[sc.step] === 'nappy' ? 'Nappy next!' : THING_NAME[NAPPY_ORDER[sc.step]][0].toUpperCase() + THING_NAME[NAPPY_ORDER[sc.step]].slice(1) + ' first!', NAPPY_TABLE, 270, '#ffd0a0'); n.hold = null; tone(150, 0.15, 'square', 0.05); }
+    }
+  }
+  // the surprise fountain: only while the nappy is off
+  if (sc.step > 0 && !sc.warn && !sc.spray) {
+    sc.fT -= dt;
+    if (sc.fT <= 0) { sc.warn = 1.1; sc.spot = rnd(440, 720); tone(880, 0.1, 'triangle', 0.04); tone(1175, 0.12, 'triangle', 0.04, null, 0.12); }
+  }
+  if (sc.warn) {
+    sc.warn = Math.max(0, sc.warn - dt);
+    if (sc.warn === 0) { sc.spray = 0.8; noise(0.6, 0.05, 0, false, 2500); }
+  } else if (sc.spray) {
+    const k = 1 - sc.spray / 0.8;
+    for (let i = 0; i < 3; i++) particles.push({ x: NAPPY_TABLE - 4, y: NURSERY_GY - 70, vx: (sc.spot - NAPPY_TABLE) * rnd(0.85, 1.1), vy: -rnd(330, 380), g: 760, life: 1.0, size: 3, spark: '#fff6b0', rot: 0, vr: 0 });
+    if (k > 0.6 && Math.abs(n.x - sc.spot) < 34 && n.stun <= 0) { n.stun = 1.2; sc.splashes++; scPop('Splash!', n.x, n.y - 70, '#fff6b0'); tone(200, 0.3, 'triangle', 0.06, 120); }
+    sc.spray = Math.max(0, sc.spray - dt);
+    if (!sc.spray) sc.fT = rnd(4, 7);
+  }
+}
+function drawBabyOnTable(x, y, step) {
+  ctx.fillStyle = '#ffd95a'; ctx.fillRect(x - 46, y, 92, 6);                             // changing mat
+  ctx.fillStyle = '#fff3c4'; ctx.fillRect(x - 30, y - 12, 34, 12);                          // vest
+  ctx.fillStyle = '#f7d9c4'; ctx.beginPath(); ctx.arc(x - 38, y - 7, 8, 0, 7); ctx.fill();  // head
+  ctx.fillStyle = '#5a4030'; ctx.fillRect(x - 41, y - 9, 2, 2); ctx.fillRect(x - 36, y - 9, 2, 2);
+  ctx.fillStyle = '#f7d9c4'; ctx.fillRect(x + 4, y - 11, 12, 10);                           // bottom
+  ctx.save(); ctx.translate(x + 16, y - 6); ctx.rotate(-0.9 + Math.sin(time * 6) * 0.25); ctx.fillRect(0, -3, 20, 6); ctx.restore();   // kicking legs
+  ctx.save(); ctx.translate(x + 14, y - 4); ctx.rotate(-0.6 + Math.sin(time * 6 + 1.5) * 0.25); ctx.fillRect(0, -3, 20, 6); ctx.restore();
+  if (step >= 2) { ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.fillRect(x + 6, y - 10, 3, 2); ctx.fillRect(x + 11, y - 6, 3, 2); }
+  if (step === 0) { ctx.fillStyle = '#ffffff'; ctx.fillRect(x + 2, y - 13, 16, 13); ctx.fillStyle = '#ffd95a'; ctx.fillRect(x + 2, y - 13, 4, 3); }
+}
+function drawNappy() {
+  const sc = scene, b = sc.b, n = sc.n, fy = NURSERY_GY;
+  ctx.fillStyle = SAGE; ctx.fillRect(0, 0, VW, fy);
+  ctx.fillStyle = 'rgba(255,255,255,0.08)'; for (let x = 0; x < VW; x += 40) ctx.fillRect(x, 0, 20, fy);
+  ctx.fillStyle = '#c9a57c'; ctx.fillRect(0, fy, VW, VH - fy); ctx.fillStyle = '#b8946a'; for (let x = 0; x < VW; x += 64) ctx.fillRect(x, fy, 2, VH - fy);
+  ctx.fillStyle = '#f2ead8'; ctx.fillRect(560, 60, 110, 90); ctx.fillStyle = '#aee0f7'; ctx.fillRect(566, 66, 98, 78); ctx.fillStyle = '#f2ead8'; ctx.fillRect(612, 66, 6, 78);   // window
+  // the shelves with three baskets
+  ctx.fillStyle = '#f4efe6'; ctx.fillRect(40, 200, 236, 8); ctx.fillRect(40, 290, 236, 8); ctx.fillRect(40, 200, 6, fy - 200); ctx.fillRect(270, 200, 6, fy - 200);
+  for (const [k, x] of NAPPY_BINS) {
+    ctx.fillStyle = '#d9b583'; ctx.fillRect(x - 28, 254, 56, 36); ctx.fillStyle = '#c9a06c'; ctx.fillRect(x - 28, 254, 56, 5);
+    drawThing(k, x, 256, 1.3);
+    const near = Math.abs(b.x - x) < 30 && !sc.done;
+    smallText(k, x, 318, 12, near ? '#ffffff' : 'rgba(255,255,255,0.7)', 'center');
+  }
+  // the counter in the middle, where things are passed over
+  ctx.fillStyle = '#e8dcc6'; ctx.fillRect(NAPPY_COUNTER - 38, fy - 64, 76, 8); ctx.fillStyle = '#cdbfa6'; ctx.fillRect(NAPPY_COUNTER - 32, fy - 56, 6, 56); ctx.fillRect(NAPPY_COUNTER + 26, fy - 56, 6, 56);
+  if (sc.counter) drawThing(sc.counter, NAPPY_COUNTER, fy - 64, 1.3);
+  // the changing table
+  ctx.fillStyle = '#f4efe6'; ctx.fillRect(NAPPY_TABLE - 56, fy - 70, 112, 10); ctx.fillRect(NAPPY_TABLE - 52, fy - 60, 8, 60); ctx.fillRect(NAPPY_TABLE + 44, fy - 60, 8, 60);
+  ctx.fillStyle = '#e8e0d0'; ctx.fillRect(NAPPY_TABLE - 52, fy - 30, 104, 6);
+  drawBabyOnTable(NAPPY_TABLE, fy - 76, sc.step);
+  if (sc.warn) { bigText('!', NAPPY_TABLE + 10, fy - 104 + Math.sin(time * 30) * 2, 26, '#ffd95a', '#5a3a20'); ctx.fillStyle = `rgba(255,246,176,${0.4 + 0.3 * Math.sin(time * 20)})`; ctx.beginPath(); ctx.ellipse(sc.spot, fy + 4, 34, 6, 0, 0, 7); ctx.fill(); }
+  scDraw(b, 0, () => { if (b.hold) drawThing(b.hold, 12, -20, 0.9); });
+  scDraw(n, 0, () => { if (n.hold) drawThing(n.hold, 12, -20, 0.9); });
+  drawScPops();
+  // the order, the count, the clock
+  ctx.fillStyle = 'rgba(0,0,0,0.45)'; rrect(VW / 2 - 110, 8, 220, 56, 10); ctx.fill();
+  NAPPY_ORDER.forEach((k, i) => {
+    const x = VW / 2 - 60 + i * 60, done = i < sc.step, cur = i === sc.step;
+    ctx.fillStyle = cur ? 'rgba(255,225,74,0.35)' : 'rgba(255,255,255,0.1)'; rrect(x - 22, 14, 44, 44, 8); ctx.fill();
+    ctx.globalAlpha = done ? 0.4 : 1; drawThing(k, x, 46, 1.2); ctx.globalAlpha = 1;
+    if (done) smallText('✓', x + 12, 30, 16, '#9dff9a', 'center');
+  });
+  ctx.fillStyle = 'rgba(0,0,0,0.45)'; rrect(8, 8, 150, 48, 10); ctx.fill();
+  smallText('Fresh nappies', 18, 26, 12, '#ffd27a'); bigText(sc.changes + ' / ' + NAPPY_GOAL, 70, 50, 20, '#fff', '#333');
+  ctx.fillStyle = 'rgba(0,0,0,0.45)'; rrect(VW - 128, 8, 118, 48, 10); ctx.fill();
+  const sec = Math.max(0, Math.ceil(sc.left)); bigText('0:' + String(sec).padStart(2, '0'), VW - 69, 44, 30, sec <= 10 ? '#ff9a8a' : '#ffffff', '#333');
+  if (sc.t < 12 && !sc.done) {
+    ctx.fillStyle = 'rgba(0,0,0,0.45)'; rrect(8, VH - 50, VW - 16, 42, 8); ctx.fill();
+    smallText(NAMES[0] + ': jump button at a basket takes it, at the counter puts it down', 18, VH - 32, 12, '#ffd27a');
+    smallText(NAMES[1] + ': jump button takes it from the counter, and at the table uses it. Watch out for the fountain!', 18, VH - 15, 12, '#ffd27a');
+  }
+  if (sc.done) {
+    const a = clamp((sc.endT - 0.3) / 0.6, 0, 1);
+    ctx.globalAlpha = a; bigText(sc.changes >= NAPPY_GOAL ? 'All clean!' : "Time's up!", VW / 2, 150, 40, '#ffffff', '#3d5a3a');
+    smallText(`${sc.changes} fresh napp${sc.changes === 1 ? 'y' : 'ies'}` + (sc.splashes ? `, ${sc.splashes} surprise${sc.splashes > 1 ? 's' : ''} caught` : ', and nobody got wet'), VW / 2, 184, 16, '#ffffff', 'center');
+    ctx.globalAlpha = 1;
+  }
+}
+
+// ---------------------------------------------------------------- 4. the first walk with the pram
+const PRAM_END = 4300, PRAM_GY = 372;
+const PRAM_KERBS = [700, 1500, 2550, 3350];
+const PRAM_PUDDLES = [[1080, 90], [2080, 110], [2980, 90]];
+const PRAM_NOISE = [['dog', 1300], ['blower', 2300], ['mower', 3150]];
+function startPram() {
+  state = 'scene'; particles.length = 0; capCur = null;
+  scene = { kind: 'pram', t: 0, pops: [], b: scChar(0, 120, PRAM_GY), n: scChar(1, 60, PRAM_GY), v: 0, tilt: 0, sleep: 1, wakes: 0, cam: 0, kerbDone: [], splashT: 0, slowPop: 0,
+    noise: PRAM_NOISE.map(([kind, x]) => ({ kind, x, on: true, t: rnd(0, 2) })), done: false, endT: 0 };
+  showCard('Summer in Rönninge', 'Push gently, and keep the noise away', 4);
+}
+function pramX(sc) { return sc.b.x + 40; }
+function updatePram(dt) {
+  const sc = scene, b = sc.b, n = sc.n;
+  if (sc.done) { sc.endT += dt; b.vx = 0; b.cheer = n.cheer = true; n.vx = 0; if (sc.endT > 4.5 && !fade) startFade(startFamilySail, 'All aboard!', 'All three of you, back to Ekholmen', 2.2); return; }
+  // Botond pushes: → walk, ← slow down; the jump button lifts the front wheels for a kerb
+  const I = inp[0];
+  const want = I.right ? 150 : 0;
+  sc.v += clamp(want - sc.v, -260 * dt, 160 * dt);
+  if (I.left) sc.v = Math.max(0, sc.v - 300 * dt);
+  b.vx = sc.v; b.face = 1; b.x = Math.min(b.x + sc.v * dt, PRAM_END - 120); b.anim += sc.v * dt / 18;
+  if (I.jumpP && sc.tilt <= 0) { sc.tilt = 0.6; tone(300, 0.08, 'triangle', 0.04, 420); }
+  sc.tilt = Math.max(0, sc.tilt - dt);
+  const front = pramX(sc) + 24;
+  PRAM_KERBS.forEach((kx, i) => {
+    if (sc.kerbDone[i] || front < kx) return;
+    sc.kerbDone[i] = true;
+    if (sc.tilt > 0) { scPop('Hop!', kx, PRAM_GY - 80, '#9dff9a'); tone(523, 0.1, 'triangle', 0.04); tone(659, 0.12, 'triangle', 0.04, null, 0.08); }
+    else { sc.sleep -= 0.25; scPop('Bump!', kx, PRAM_GY - 80, '#ffd27a'); SFX.bump(); shake = 0.15; }
+  });
+  sc.splashT -= dt; sc.slowPop -= dt;
+  for (const [px, pw] of PRAM_PUDDLES) {
+    if (Math.abs(pramX(sc) - px) > pw / 2) continue;
+    if (sc.v > 90) {
+      sc.sleep -= 0.35 * dt;
+      if (sc.splashT <= 0) { sc.splashT = 0.12; for (let i = 0; i < 4; i++) particles.push({ x: pramX(sc) + rnd(-10, 10), y: PRAM_GY - 2, vx: rnd(-80, 80), vy: -rnd(120, 220), g: 700, life: 0.6, size: 3, spark: '#9fc6e0', rot: 0, vr: 0 }); }
+      if (sc.slowPop <= 0) { sc.slowPop = 2; scPop('Slow down!', px, PRAM_GY - 80, '#ffd27a'); }
+    }
+  }
+  // Nika walks ahead and hushes the noise
+  scMove(n, dt, sc.cam + 12, sc.cam + VW - 12);
+  for (const s of sc.noise) {
+    s.t += dt;
+    if (!s.on) continue;
+    if (inp[1].jumpP && Math.abs(n.x - s.x) < 70) { s.on = false; scPop('Shh!', s.x, PRAM_GY - 110, '#ffffff'); tone(1200, 0.25, 'sine', 0.02, 900); continue; }
+    const dist = Math.abs(pramX(sc) - s.x);
+    if (dist < 300) sc.sleep -= 0.17 * dt;
+    if (dist < 700 && s.t > (s.kind === 'dog' ? 0.6 : 0.35)) {
+      s.t = 0;
+      if (s.kind === 'dog') tone(380, 0.08, 'square', 0.03, 300); else if (s.kind === 'blower') noise(0.3, 0.025, 0, false, 1600); else tone(90, 0.3, 'sawtooth', 0.025, 95);
+    }
+  }
+  sc.sleep = Math.min(1, sc.sleep + 0.02 * dt);
+  if (sc.sleep <= 0) { sc.wakes++; sc.sleep = 0.5; babyCry(); scPop('Waaah!', pramX(sc), PRAM_GY - 90, '#fff3c4'); }
+  sc.cam = clamp(b.x - 220, 0, PRAM_END - VW);
+  if (b.x >= PRAM_END - 380) { sc.done = true; SFX.lullaby(); }
+}
+function drawPramAt(x, gy, tilt) {
+  ctx.save(); ctx.translate(x, gy - 10); ctx.rotate(tilt > 0 ? -0.2 : 0);
+  ctx.strokeStyle = '#3a3d44'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(-26, -26); ctx.lineTo(-40, -44); ctx.stroke();   // handle
+  ctx.fillStyle = '#4f6b5a'; ctx.beginPath(); ctx.moveTo(-26, -30); ctx.lineTo(26, -30); ctx.quadraticCurveTo(28, -8, 14, -6); ctx.lineTo(-20, -6); ctx.quadraticCurveTo(-28, -10, -26, -30); ctx.fill();
+  ctx.fillStyle = '#3d5546'; ctx.beginPath(); ctx.arc(16, -30, 16, Math.PI, Math.PI * 1.95); ctx.lineTo(16, -30); ctx.fill();   // hood
+  ctx.fillStyle = '#fff3c4'; ctx.fillRect(-18, -34, 26, 5);                                          // blanket
+  ctx.strokeStyle = '#2a2c30'; ctx.lineWidth = 2;
+  for (const wx of [-16, 16]) { ctx.beginPath(); ctx.arc(wx, 2, 8, 0, 7); ctx.stroke(); }
+  ctx.restore();
+}
+function drawPram() {
+  const sc = scene, b = sc.b, n = sc.n, ox = sc.cam, gy = PRAM_GY;
+  const g = ctx.createLinearGradient(0, 0, 0, gy); g.addColorStop(0, '#7fc0ec'); g.addColorStop(1, '#d8eefa'); ctx.fillStyle = g; ctx.fillRect(0, 0, VW, gy);
+  ctx.fillStyle = '#ffe98a'; ctx.beginPath(); ctx.arc(640, 70, 26, 0, 7); ctx.fill();
+  for (let i = -1; i < 6; i++) { const span = 300, base = Math.floor(ox * 0.3 / span) + i; drawCloud(base * span - ox * 0.3 + hash(base, 1) * 90, 40 + hash(base, 2) * 70, 0.7 + hash(base, 3) * 0.4); }
+  ctx.fillStyle = '#8fc46a'; ctx.beginPath(); ctx.moveTo(0, gy); for (let x = 0; x <= VW; x += 8) ctx.lineTo(x, gy - 70 - Math.sin((x + ox * 0.4) / 130) * 30); ctx.lineTo(VW, gy); ctx.fill();
+  // houses and gardens along the street
+  for (let k = Math.floor((ox - 300) / 340); k <= Math.floor((ox + VW) / 340); k++) {
+    const hx = k * 340 + 40 - ox; if (k < 0 || k * 340 > PRAM_END - 700) continue;
+    const col = ['#b34a3a', '#e8c766', '#f2ece0', '#7a9a8a'][((k % 4) + 4) % 4];
+    ctx.fillStyle = col; ctx.fillRect(hx, gy - 150, 170, 120);
+    ctx.fillStyle = '#4a4f57'; ctx.beginPath(); ctx.moveTo(hx - 10, gy - 150); ctx.lineTo(hx + 85, gy - 200); ctx.lineTo(hx + 180, gy - 150); ctx.fill();
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(hx + 22, gy - 126, 34, 30); ctx.fillRect(hx + 112, gy - 126, 34, 30); ctx.fillStyle = '#aee0f7'; ctx.fillRect(hx + 25, gy - 123, 28, 24); ctx.fillRect(hx + 115, gy - 123, 28, 24);
+    ctx.fillStyle = '#5a4632'; ctx.fillRect(hx + 72, gy - 92, 26, 62);
+    ctx.fillStyle = '#4c8a3c'; ctx.beginPath(); ctx.arc(hx + 250, gy - 90, 40, 0, 7); ctx.fill(); ctx.fillStyle = '#5a3e2a'; ctx.fillRect(hx + 246, gy - 60, 8, 30);
+    ctx.fillStyle = '#f4f4f4'; for (let f = -10; f < 330; f += 12) ctx.fillRect(hx + f, gy - 52, 6, 22); ctx.fillRect(hx - 10, gy - 46, 340, 4);
+  }
+  // the lake at the end, with a bench
+  const lx = PRAM_END - 560 - ox;
+  ctx.fillStyle = '#5aa0d0'; ctx.fillRect(lx + 140, gy - 20, 600, 22); ctx.fillStyle = 'rgba(255,255,255,0.4)'; for (let i = 0; i < 8; i++) ctx.fillRect(lx + 170 + i * 60 + Math.sin(time + i) * 6, gy - 12, 22, 2);
+  ctx.fillStyle = '#7a5a3c'; ctx.fillRect(lx + 40, gy - 30, 70, 6); ctx.fillRect(lx + 40, gy - 46, 70, 5); ctx.fillRect(lx + 46, gy - 24, 5, 24); ctx.fillRect(lx + 100, gy - 24, 5, 24);
+  // pavement, kerbs, puddles
+  ctx.fillStyle = '#bdb6a8'; ctx.fillRect(0, gy, VW, 16); ctx.fillStyle = '#6fae55'; ctx.fillRect(0, gy + 16, VW, VH - gy - 16);
+  for (const kx of PRAM_KERBS) { const x = kx - ox; ctx.fillStyle = '#8f897c'; ctx.fillRect(x - 3, gy - 6, 30, 6); ctx.fillStyle = '#a7a093'; ctx.fillRect(x - 3, gy - 6, 30, 2); }
+  for (const [px, pw] of PRAM_PUDDLES) { ctx.fillStyle = '#7ea9c6'; ctx.beginPath(); ctx.ellipse(px - ox, gy + 4, pw / 2, 6, 0, 0, 7); ctx.fill(); }
+  // the noise: a dog behind its fence, a leaf blower, the neighbour's mower
+  for (const s of sc.noise) {
+    const x = s.x - ox; if (x < -120 || x > VW + 120) continue;
+    if (s.kind === 'dog') {
+      ctx.fillStyle = '#8a5a34'; ctx.fillRect(x - 14, gy - 22, 28, 12); ctx.fillRect(x + 10, gy - 30, 10, 10); ctx.fillRect(x - 12, gy - 10, 4, 10); ctx.fillRect(x + 8, gy - 10, 4, 10);
+      ctx.fillStyle = '#5a3a20'; ctx.fillRect(x + 16, gy - 32, 4, 6);
+      if (s.on) ctx.fillRect(x - 18, gy - 24 + Math.sin(time * 20) * 2, 6, 3);
+    } else {
+      const npc = { sprite: s.kind === 'blower' ? 'assets/npc_friend2.png' : 'assets/npc_friend1.png', face: -1 };
+      drawNpc(x, gy, npc, s.on ? 0 : 5);
+      if (s.kind === 'blower') { ctx.fillStyle = '#e0a020'; ctx.fillRect(x - 26, gy - 26, 14, 6); if (s.on) for (let i = 0; i < 3; i++) { ctx.fillStyle = '#c47a2a'; ctx.fillRect(x - 40 - ((time * 200 + i * 20) % 50), gy - 6 - i * 4, 4, 3); } }
+      else { ctx.fillStyle = '#c0392b'; ctx.fillRect(x - 46, gy - 14, 26, 12); ctx.fillStyle = '#222'; ctx.fillRect(x - 44, gy - 3, 6, 3); ctx.fillRect(x - 28, gy - 3, 6, 3); ctx.fillStyle = '#555'; ctx.fillRect(x - 22, gy - 26, 3, 14); }
+    }
+    if (s.on) { const r = 30 + ((time * 40) % 30); ctx.strokeStyle = 'rgba(255,90,60,0.6)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, gy - 40, r, -0.8, 0.8); ctx.stroke(); ctx.beginPath(); ctx.arc(x, gy - 40, r, Math.PI - 0.8, Math.PI + 0.8); ctx.stroke(); }
+    else smallText('♪', x + 12, gy - 60, 14, '#ffffff', 'center');
+  }
+  drawPramAt(pramX(sc) - ox, gy, sc.tilt);
+  scDraw(b, ox); scDraw(n, ox);
+  drawScPops(ox);
+  drawSleepBar(8, 8, sc.sleep, 'Minivän sleeping');
+  if (sc.t < 14 && !sc.done) {
+    ctx.fillStyle = 'rgba(0,0,0,0.45)'; rrect(8, VH - 50, VW - 16, 42, 8); ctx.fill();
+    smallText(NAMES[0] + ': → push the pram · jump button lifts the front wheels over kerbs · go slowly through puddles', 18, VH - 32, 12, '#ffd27a');
+    smallText(NAMES[1] + ': run ahead and press jump next to the noise to hush it', 18, VH - 15, 12, '#ffd27a');
+  }
+  if (sc.done) { const a = clamp((sc.endT - 0.3) / 0.7, 0, 1); ctx.globalAlpha = a; bigText('Down by the lake', VW / 2, 120, 38, '#ffffff', '#2c5a7a'); smallText(sc.wakes ? 'A lovely walk' : 'Minivän slept all the way', VW / 2, 152, 16, '#ffffff', 'center'); ctx.globalAlpha = 1; }
+}
+
+// ---------------------------------------------------------------- 5. Ekholmen again, all three of you
+function startFamilySail() {
+  scene = null; particles.length = 0;
+  startSail();
+  sail.family = true;
+  showCard('Courage, all three of you', `${NAMES[0]} steers  ·  ${NAMES[1]} trims  ·  minivän in a tiny life jacket`, 5);
+}
+function drawFinalWords(t) {
+  const a = clamp(t / 1.2, 0, 1), s = 0.85 + 0.15 * easeOutBack(a);
+  ctx.globalAlpha = a; ctx.save(); ctx.translate(VW / 2, 90); ctx.scale(s, s);
+  bigText(C.endText, 0, 0, 32, '#ffffff', '#1b2a5a'); ctx.restore(); ctx.globalAlpha = 1;
+}
 
 // ------------------------------------------------------------------ editor
 const ED_TILES = ['#', 'B', '?', 'S', '-', 'o', 'e', 'C', '1', '2', '.', 'W', '='];
@@ -3531,6 +4102,7 @@ function drawOperator() {
   line('Press 1 = A (pink)    2 = B (blue)    P = preview colours    C = clear');
   line('Level 2 (at the party: hold L for 2 s once the cake is out):  G = garden   D = the drive   H = corridor', '#9fd3ff', 13);
   line('On the title screen: 1 Stockholm  2 wall  3 harbour  4 sailing  5 Rönninge  6 nursery  7 living room  8 L2 garden  9 drive  0 hospital', '#9fd3ff', 12);
+  line('   Z drive home  X first night  C nappy time  V pram walk  B Ekholmen again', '#9fd3ff', 12);
   y += 6;
   line('CONTROLLERS', '#ffd84a');
   const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];
@@ -3587,7 +4159,8 @@ function draw() {
   drawFrame();
 }
 function drawFrame() {
-  if (state === 'sail' && sail) { drawSail(); drawCaption(); drawFade(); return; }
+  if (state === 'sail' && sail) { drawSail(); if (sail.final) drawFinalWords(sail.at - LEAVE_AT); drawCaption(); drawFade(); return; }
+  if (state === 'scene' && scene) { const sh = shake * 14; ctx.save(); if (sh) ctx.translate(rnd(-sh, sh), rnd(-sh, sh)); drawScene(); ctx.restore(); drawCaption(); drawFade(); return; }
   if (state === 'drive' && drive) { drawDrive(); drawCaption(); drawFade(); return; }
   const s = shake * 14;
   ctx.save(); if (s) ctx.translate(rnd(-s, s), rnd(-s, s));
@@ -3639,7 +4212,7 @@ window.__G = {
   get revealT() { return revealT; }, setReveal, start: startGame, step: n => { for (let i = 0; i < n; i++) update(STEP); draw(); },
   crateHit: i => crateHit(players[i]), keys, tile, solid,
   get sail() { return sail; }, ASSIST_AFTER, get sailed() { return sailed; }, get worn() { return worn; }, get nursery() { return nursery; }, get living() { return living; }, get props() { return props; }, gateOpen, keepTogether, get fade() { return fade; },
-  get drive() { return drive; }, get RT() { return RT; }, startDrive, roadAt, testJump, get inHosp() { return inHosp; }, jumpTo, get nurses() { return nurses; }, get hospEnd() { return hospEnd; }, get drove() { return drove; }, inp, LOT, DRIVE_TIME, angDiff2: angDiff,
+  get drive() { return drive; }, get RT() { return RT; }, startDrive, roadAt, testJump, get inHosp() { return inHosp; }, jumpTo, jumpLater, get scene() { return scene; }, startDriveHome, startNight, startNappy, startPram, startFamilySail, NIGHT_NEEDS, NAPPY_BINS, PRAM_END, ROCK, get nurses() { return nurses; }, get hospEnd() { return hospEnd; }, get drove() { return drove; }, inp, LOT, DRIVE_TIME, angDiff2: angDiff,
   get caption() { return capCur; }, GATES, GOAL, SEA, ISLES, windAt, angDiff, board: () => board, arrive: () => arrive, groundTop, get score() { return score; }, get palT() { return palT; },
 };
 })();

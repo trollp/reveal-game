@@ -26,6 +26,8 @@ SECRET TEST KEYS (title screen, keyboard)
     1 Stockholm   2 the wall   3 the harbour   4 sailing   5 Rönninge
     6 the nursery   7 the living room   8 level 2: spring garden
     9 the drive   0 the hospital corridor
+    Z the drive home   X the first night   C nappy time
+    V the walk with the pram   B Ekholmen again (the very end)
 
 BEFORE GUESTS ARRIVE
   - Nothing to set up: press jump on the title screen and play.
@@ -85,7 +87,7 @@ THE GAME – Botond & Nika's story, about 3–5 minutes
      big TV with their controllers – the TV shows this very game – with
      Bálint, Peti, Johan and other friends around. Johan pulls a cake out
      of thin air, everyone cheers: "Time to cut the cake!" and "We can't
-     wait to meet you, littlevän!". The game stays on this picture; Esc
+     wait to meet you, minivän!". The game stays on this picture; Esc
      returns to the title.
   LEVEL 2 (hold L for 2 s in the living room, see above), about 2 minutes
   7. Spring in the garden at Barrstigen: "It's time, let's drive to the hospital!"
@@ -106,9 +108,29 @@ THE GAME – Botond & Nika's story, about 3–5 minutes
      helps you along. Park straight in a free bay near the entrance.
   9. The maternity corridor (Nika with a big belly): two nurses wait at
      the FÖRLOSSNING doors. Botond and Nika walk in, the nurses follow,
-     the doors close… a baby cries. They come out holding littlevän
-     (cream blanket – nothing gives anything away) and "See you very soon,
-     littlevän!" stays on screen.
+     the doors close… a baby cries. They come out holding minivän (cream
+     blanket – nothing gives anything away): "Now you are three!"
+  AT HOME WITH MINIVÄN (follows straight on, about 6 minutes)
+  10. The drive home, backwards along the same route, no rush: drive
+      gently. Sharp turns, hard braking, speeding and bumps wake minivän
+      up. Nika rocks the baby seat: ← when the swing is at the left end,
+      → at the right end (the little pendulum shows it). Stop at home.
+  11. The first night (it's dark): minivän wakes up four times and needs
+      the dummy, the bottle, the mobile, the dummy again (shown in a
+      bubble). Botond finds it by torchlight (some things are up high:
+      jump) and brings it to the crib; Nika rocks the crib in rhythm so a
+      small cry doesn't turn into a big one. Sleep through to sunrise.
+  12. Nappy time (50 s): Botond takes wipes, cream or a nappy from the
+      baskets (jump button) and puts it on the counter; Nika takes it and
+      uses it at the changing table – in that order. While the nappy is
+      off a "surprise fountain" may come: step away from the glowing spot!
+  13. Summer, the first walk with the pram: Botond pushes (→), lifts the
+      front wheels over kerbs (jump button) and goes slowly through
+      puddles; Nika runs ahead and presses jump next to the barking dog,
+      the leaf blower and the lawnmower to hush them. Down to the lake.
+  14. Courage again, all three of you (minivän in a tiny life jacket),
+      a gentle breeze to Ekholmen, night, a falling star, and the last
+      words: "We can't wait to meet you, minivän!" stay on screen.
   - Nobody can die. Enemies just bounce you. Falling = instant respawn.
 
 FILES YOU CAN EDIT (Notepad is fine)

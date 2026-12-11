@@ -232,7 +232,7 @@ ok(N.phase === 'paint', 'together you tear it all off, right up to the ceiling')
 sweepAlone(0); sweepAlone(1);
 sweepTogether('paint');
 ok(N.phase === 'done', 'and paint every wall');
-ok([...allCaptions].some(c => /littlevän/.test(c)), 'caption: all ready for littlevän');
+ok([...allCaptions].some(c => /minivän/.test(c)), 'caption: all ready for minivän');
 // --- the ending: the living room, everyone is there, Johan and the cake
 for (let t = 0; t < 120 * 10 && (N.active || G.fade); t++) step(1);
 const L = G.living;
@@ -291,9 +291,7 @@ ok(G.nurses && G.nurses.length === 2, 'two nurses wait at the doors');
   for (let t = 0; t < 120 * 10 && !H.arrT; t++) step(1);
   ok(!!H.arrT && H.alpha === 1, 'and stop in the corridor');
   step(120 * 3.5);
-  ok(G.revealT < 0, '"See you very soon, littlevän!", and still nothing revealed'); }
-G.step(120 * 20);
-ok(G.state === 'play' && G.inHosp && G.hospEnd, 'the end of level 2 stays on screen');
+  ok(G.revealT < 0, '"Now you are three!", and still nothing revealed'); }
 
 // ------------------------------------------------- the drive (autopilot)
 // Botond: pure pursuit along the route, slowing for bends; Nika: hammers the right
@@ -450,6 +448,119 @@ ok(gapW >= 15, `the sea is too wide to jump (${gapW} tiles)`);
   put(b, pub.wx + 3.2 * T); G2.step(30);
   ok(pub.drunk, 'Botond takes it: egészségedre!');
 }
+// ------------------------------------------- after the hospital: at home with minivän
+{
+  const E7 = makeEnv({}), G7 = E7.G, st = n => G7.step(n);
+  // the hospital hands over to the drive home
+  E7.tap('Digit0'); st(30);
+  G7.players.forEach((p, i) => { p.x = (309 + i) * T; });
+  for (let t = 0; t < 120 * 40 && G7.state !== 'drive'; t++) st(1);
+  ok(G7.state === 'drive' && G7.drive && G7.drive.home, 'after "Now you are three!": the drive home');
+  const d = G7.drive, S = G7.RT.S;
+  ok(d.idx > S.length - 10 && Math.cos(G7.angDiff(d.h, S[d.idx].h + Math.PI)) > 0.9, 'it starts at the hospital, facing home');
+  for (let t = 0; t < 120 * 6 && d.phase !== 'go'; t++) st(1);
+  ok(!d.cramp && G7.drive.lights.length === 0, 'no cramps and no red lights on the way home');
+  // rocking in time keeps minivän asleep, rocking out of time does not
+  const rockOnce = (good) => {
+    const ph = (d.rockT % G7.ROCK) / G7.ROCK, wantR = 0.25;
+    let wait = ((wantR - ph + 1) % 1) * G7.ROCK + (good ? 0 : G7.ROCK * 0.4);
+    st(Math.max(1, Math.round(wait * 120))); E7.hold('ArrowRight', true); st(2); E7.hold('ArrowRight', false);
+  };
+  d.calm = 0.5; for (let k = 0; k < 4; k++) rockOnce(true);
+  ok(d.calm > 0.55, `rocking in time soothes (${d.calm.toFixed(2)})`);
+  const c0 = d.calm; for (let k = 0; k < 4; k++) rockOnce(false);
+  ok(d.calm < c0, 'rocking out of time does not');
+  // a sharp turn at speed wakes the baby
+  d.calm = 1; d.v = 380; E7.hold('KeyD', true); st(60); E7.hold('KeyD', false);
+  ok(d.calm < 0.9, `swerving at speed disturbs the sleep (${d.calm.toFixed(2)})`);
+  d.calm = 0; st(2);
+  ok(d.wakes === 1 && d.calm > 0.4, 'when it runs out: a cry, then calmer again');
+  // home: stop at Barrstigen 5
+  // drive the whole way back: pure pursuit backwards along the route, gentle in the bends, Nika rocking
+  d.calm = 1;
+  let tt = 0, bumps0 = 0, lastB = 0;
+  while (d.phase === 'go' && tt < 200) {
+    const look = Math.max(0, d.idx - 12 - Math.round(Math.max(0, d.v) / 40)), tg = S[look];
+    const err = G7.angDiff(Math.atan2(tg.y - d.y, tg.x - d.x), d.h);
+    const ahead = S[Math.max(0, d.idx - 40)], bend = Math.abs(G7.angDiff(ahead.h, S[d.idx].h));
+    const lim = { town: 50, ramp: 70, motorway: 110, city: 40, lot: 10 }[S[d.idx].kind] / 0.135;
+    const vt = Math.min(lim * 0.95, bend > 0.6 ? 200 : bend > 0.3 ? 280 : 600, d.idx < 30 ? 120 : 1e9, d.idx < 12 ? 0 : 1e9);
+    E7.hold('KeyA', err < -0.06); E7.hold('KeyD', err > 0.06);
+    E7.hold('KeyW', d.v < vt - 20); E7.hold('KeyS', d.v > vt + 30);
+    const ph = (d.rockT % G7.ROCK) / G7.ROCK;
+    E7.hold('ArrowRight', Math.abs(ph - 0.25) < 0.03); E7.hold('ArrowLeft', Math.abs(ph - 0.75) < 0.03);
+    if (d.bumpT > lastB + 0.1) bumps0++; lastB = d.bumpT;
+    st(1); tt += 1 / 120;
+  }
+  for (const c of ['KeyA', 'KeyD', 'KeyW', 'KeyS', 'ArrowLeft', 'ArrowRight']) E7.hold(c, false);
+  ok(d.phase === 'parked', `drove all the way home to Barrstigen 5 in ${tt.toFixed(0)}s (${bumps0} bumps, ${d.wakes} wake-up${d.wakes === 1 ? '' : 's'}, calm ${d.calm.toFixed(2)})`);
+  for (let t = 0; t < 120 * 8 && G7.state !== 'scene'; t++) st(1);
+  // the first night
+  const N7 = G7.scene;
+  ok(G7.state === 'scene' && N7.kind === 'night', 'then: the first night');
+  for (let t = 0; t < 120 * 4 && G7.fade; t++) st(1);
+  let rounds = 0;
+  for (let t = 0; t < 120 * 120 && !N7.done; t++) {
+    if (N7.awake) {
+      const b = N7.b, it = N7.items.find(i => i.kind === N7.need && !i.taken);
+      if (it) { b.x = it.x; if (it.y < 340) { E7.hold('KeyW', true); st(10); E7.hold('KeyW', false); } }
+      else if (b.hold) { b.x = 530; rounds++; }
+    }
+    st(1);
+  }
+  ok(rounds === G7.NIGHT_NEEDS.length && N7.mobile, `minivän woke ${rounds} times; the dummy, the bottle and the mobile were found`);
+  ok(N7.done, 'and slept through to sunrise: "Good morning!"');
+  // nappy time
+  for (let t = 0; t < 120 * 10 && G7.scene.kind !== 'nappy'; t++) st(1);
+  const P7 = G7.scene;
+  ok(P7.kind === 'nappy', 'then: nappy time');
+  for (let t = 0; t < 120 * 4 && G7.fade; t++) st(1);
+  P7.fT = 99;
+  const press = c => { E7.hold(c, true); st(2); E7.hold(c, false); st(2); };
+  for (let k = 0; k < 3; k++) for (const kind of ['wipes', 'cream', 'nappy']) {
+    P7.b.x = G7.NAPPY_BINS.find(b => b[0] === kind)[1]; press('KeyW');
+    P7.b.x = 320; press('KeyW');
+    P7.n.x = 430; press('ArrowUp');
+    P7.n.x = 612; press('ArrowUp');
+    P7.fT = 99;
+  }
+  ok(P7.changes === 3, `three fresh nappies, passed along (${P7.changes})`);
+  P7.b.x = G7.NAPPY_BINS[2][1]; press('KeyW'); P7.b.x = 320; press('KeyW'); P7.n.x = 430; press('ArrowUp'); P7.n.x = 612; press('ArrowUp');
+  ok(P7.step === 0 && P7.changes === 3, 'the nappy before the wipes does not count');
+  P7.b.x = G7.NAPPY_BINS[0][1]; press('KeyW'); P7.b.x = 320; press('KeyW'); P7.n.x = 430; press('ArrowUp'); P7.n.x = 612; press('ArrowUp');
+  P7.fT = 0.01; st(3); P7.n.x = P7.spot; for (let t = 0; t < 120 * 2 && !P7.splashes; t++) { P7.n.x = P7.spot; st(1); }
+  ok(P7.splashes === 1, 'standing in the way of the surprise fountain: splash!');
+  for (let t = 0; t < 120 * 60 && G7.scene.kind === 'nappy'; t++) st(1);
+  // the pram walk
+  const W7 = G7.scene;
+  ok(W7 && W7.kind === 'pram', 'then: summer, the first walk with the pram');
+  for (let t = 0; t < 120 * 4 && G7.fade; t++) st(1);
+  E7.hold('KeyD', true);
+  let hushed = 0;
+  for (let t = 0; t < 120 * 60 && !W7.done; t++) {
+    const front = W7.b.x + 64, kerb = [700, 1500, 2550, 3350].find(k => k > front && k - front < 40);
+    if (kerb && W7.tilt <= 0) { E7.hold('KeyW', true); st(1); E7.hold('KeyW', false); }
+    const pud = [[1080, 90], [2080, 110], [2980, 90]].some(([px, pw]) => Math.abs(W7.b.x + 40 - px) < pw / 2 + 40);
+    E7.hold('KeyD', !pud || W7.v < 60);
+    const src = W7.noise.find(s => s.on);
+    if (src && src.x - W7.b.x < 600) { W7.n.x = clamp7(src.x, W7.cam + 12, W7.cam + 768 - 12); if (Math.abs(W7.n.x - src.x) < 60) { E7.hold('ArrowUp', true); st(1); E7.hold('ArrowUp', false); hushed++; } }
+    st(1);
+  }
+  E7.hold('KeyD', false);
+  ok(W7.done && W7.noise.every(s => !s.on), `walked down to the lake, the dog, the leaf blower and the mower hushed`);
+  ok(W7.wakes === 0 && W7.sleep > 0.5, `minivän slept all the way (${W7.sleep.toFixed(2)})`);
+  // Ekholmen again
+  for (let t = 0; t < 120 * 10 && G7.state !== 'sail'; t++) st(1);
+  ok(G7.state === 'sail' && G7.sail.family, 'then: Courage again, all three of you');
+  const s7 = G7.sail;
+  for (let t = 0; t < 600; t++) { st(1); }
+  ok(s7.wind.speed < G7.SEA.tws * 0.8, 'a gentle breeze today');
+  s7.x = G7.GOAL.x - 30; s7.y = G7.GOAL.y; st(30);
+  ok(s7.phase === 'anchor', 'at Ekholmen');
+  for (let t = 0; t < 120 * 12; t++) st(1);
+  ok(s7.starP && s7.final && G7.state === 'sail' && !G7.fade, 'night, a falling star, and the last words stay on screen');
+}
+function clamp7(v, a, b) { return Math.max(a, Math.min(b, v)); }
 // ------------------------------------------- secret section keys on the title screen
 {
   const want = { 1: G => G.state === 'play' && G.players[0].x > 40 * T && G.players[0].x < 50 * T,
