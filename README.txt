@@ -23,6 +23,7 @@ LEVEL 2 – AFTER THE CAKE HAS BEEN CUT (started by a friend)
 SECRET TEST KEYS (title screen, keyboard)
   A number key starts the game at that part of the story; nothing on
   screen mentions them:
+    L level 2 (with the "Level 2 – Spring" card, like holding L after the cake)
     1 Stockholm   2 the wall   3 the harbour   4 sailing   5 Rönninge
     6 the nursery   7 the living room   8 level 2: spring garden
     9 the drive   0 the hospital corridor

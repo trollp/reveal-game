@@ -626,6 +626,9 @@ function update(dt) {
     // operator menu: HOLD O for 2 seconds (a stray tap must never show the answer)
     opHold = keys.has('KeyO') ? opHold + dt : 0;
     if (opHold >= 2) { opHold = 0; state = 'operator'; }
+    else if (kp('KeyL')) {             // L: straight to level 2, as if the cake had just been cut
+      jumpTo(7); startFade(startLevel2, 'Level 2', 'Spring', 2.2); pressedKeys.clear(); return;
+    }
     else if (Object.keys(SECTION_KEYS).some(k => kp(k))) { jumpLater(SECTION_KEYS[Object.keys(SECTION_KEYS).find(k => kp(k))]); pressedKeys.clear(); return; }
     else if (Object.keys(SECTIONS).some(n => kp('Digit' + n) || kp('Numpad' + n))) {
       const n = Object.keys(SECTIONS).find(n => kp('Digit' + n) || kp('Numpad' + n));
@@ -4109,7 +4112,7 @@ function drawOperator() {
   line('Press 1 = A (pink)    2 = B (blue)    P = preview colours    C = clear');
   line('Level 2 (at the party: hold L for 2 s once the cake is out):  G = garden   D = the drive   H = corridor', '#9fd3ff', 13);
   line('On the title screen: 1 Stockholm  2 wall  3 harbour  4 sailing  5 Rönninge  6 nursery  7 living room  8 L2 garden  9 drive  0 hospital', '#9fd3ff', 12);
-  line('   Z drive home  X first night  C nappy time  V pram walk  B Ekholmen again', '#9fd3ff', 12);
+  line('   L level 2 (from the start)   Z drive home  X first night  C nappy time  V pram walk  B Ekholmen again', '#9fd3ff', 12);
   y += 6;
   line('CONTROLLERS', '#ffd84a');
   const pads = navigator.getGamepads ? [...navigator.getGamepads()].filter(Boolean) : [];

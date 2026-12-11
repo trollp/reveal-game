@@ -561,6 +561,11 @@ ok(gapW >= 15, `the sea is too wide to jump (${gapW} tiles)`);
   ok(s7.starP && s7.final && G7.state === 'sail' && !G7.fade, 'night, a falling star, and the last words stay on screen');
 }
 function clamp7(v, a, b) { return Math.max(a, Math.min(b, v)); }
+{
+  const E8 = makeEnv({}), G8 = E8.G; G8.step(5);
+  E8.tap('KeyL'); for (let t = 0; t < 120 * 8 && G8.fade; t++) G8.step(1);
+  ok(G8.state === 'play' && !G8.living.active && G8.caption && /hospital/.test(G8.caption.text) && G8.players.every(p => p.x < 236 * T), 'title screen, L: straight to level 2, the spring garden');
+}
 // ------------------------------------------- secret section keys on the title screen
 {
   const want = { 1: G => G.state === 'play' && G.players[0].x > 40 * T && G.players[0].x < 50 * T,
