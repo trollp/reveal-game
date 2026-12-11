@@ -14,12 +14,27 @@ THE GAME DOES NOT REVEAL ANYTHING
   air, "Time to cut the cake!" appears, and the picture stays on screen.
   That is the moment the real Johan brings in the real cake.
 
+LEVEL 2 – AFTER THE CAKE HAS BEEN CUT (started by a friend)
+  While the living room picture is on screen, HOLD L on the keyboard for
+  2 seconds. Nothing on screen mentions it, so nobody starts it by
+  accident. "Level 2 – Spring": the drive to Södertälje
+  hospital. It ends neutral too – nothing is revealed.
+
+SECRET TEST KEYS (title screen, keyboard)
+  A number key starts the game at that part of the story; nothing on
+  screen mentions them:
+    1 Stockholm   2 the wall   3 the harbour   4 sailing   5 Rönninge
+    6 the nursery   7 the living room   8 level 2: spring garden
+    9 the drive   0 the hospital corridor
+
 BEFORE GUESTS ARRIVE
   - Nothing to set up: press jump on the title screen and play.
   - Optional controller check: on the title screen HOLD O for 2 seconds ->
     operator menu. Press a button on controller 1, then controller 2 –
     check they show as Player 1 / Player 2 and the live input test reacts.
-    Esc goes back. (The old pink/blue reveal options are still in that menu
+    Esc goes back. To try level 2 without playing everything, press in
+    that menu: G = the garden with the car, D = the drive, H = the
+    hospital corridor. (The old pink/blue reveal options are still in that menu
     but nothing in the game uses them any more.)
 
 CONTROLS
@@ -72,10 +87,30 @@ THE GAME – Botond & Nika's story, about 3–5 minutes
      of thin air, everyone cheers: "Time to cut the cake!" and "We can't
      wait to meet you, littlevän!". The game stays on this picture; Esc
      returns to the title.
+  LEVEL 2 (hold L for 2 s in the living room, see above), about 2 minutes
+  7. Spring in the garden at Barrstigen: "It's time, let's drive to the hospital!"
+     Both walk to the car.
+  8. The drive (top-down, the real route Rönninge -> E4/E20 -> Södertälje
+     sjukhus, with a GPS):
+       Botond  R2 gas, L2 brake (hold it when stopped to reverse),
+               left stick or d-pad steers
+               keyboard: W gas, S brake / reverse, A / D steer
+       Nika    cramps of 5-6 seconds come more and more often, and the
+               view closes in around the car. Hammer the button that pops
+               up (✕ ○ □ △) to fight the darkness back; a wrong button
+               makes it worse. The ring round the button shows how long
+               the cramp still lasts.
+               keyboard: ↓ = ✕   → = ○   ← = □   ↑ = △
+     Coins on the road +1; driving through a red light −2. The timer starts
+     at 1:30 (orange under a minute, red under 45 s); after that the car
+     helps you along. Park straight in a free bay near the entrance.
+  9. The maternity corridor: walk to the FÖRLOSSNING doors. They hold each
+     other and "See you very soon, littlevän!" stays on screen.
   - Nobody can die. Enemies just bounce you. Falling = instant respawn.
 
 FILES YOU CAN EDIT (Notepad is fine)
-  config.js   – title and final texts (endText), colours, music
+  config.js   – title and final texts (endText), colours, music;
+                drive: { carColor: "#f4f4f1", crampText: "Cramp!" }
   level.js    – the level map (or press F2 in the operator menu for the
                 editor; Ctrl+S in the editor downloads a new level.js)
   assets/player1.png, assets/player2.png – the characters

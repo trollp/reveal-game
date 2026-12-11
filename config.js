@@ -38,6 +38,10 @@ window.CONFIG = {
   revealMusic: "",    // e.g. "assets/reveal.mp3"
   soundEffects: true,
 
+  // The drive to the hospital: the colour of their car (garden and top-down)
+  // and the word that pops up when a cramp comes.
+  drive: { carColor: "#f4f4f1", crampText: "Cramp!" },
+
   // ------------------------------------------------------------------
   // PALETTES. "N" = before the reveal, "A" and "B" = the two outcomes.
   // ------------------------------------------------------------------

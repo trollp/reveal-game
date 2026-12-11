@@ -6,13 +6,13 @@ const dir = path.join(__dirname, '..');
 
 function makeEnv(storeInit = {}) {
   const any = new Proxy(function () { }, { get: (t, k) => k === Symbol.toPrimitive ? () => 0 : any, apply: () => any, set: () => true });
-  const handlers = {}, store = { ...storeInit };
+  const handlers = {}, store = { ...storeInit }, padsRef = { list: [] };
   const canvas = { getContext: () => any, style: {}, classList: { add() { }, remove() { } }, addEventListener() { }, width: 0, height: 0, getBoundingClientRect: () => ({ left: 0, top: 0, width: 768, height: 432 }) };
   const win = {
     innerWidth: 1536, innerHeight: 864,
     addEventListener: (ev, fn) => (handlers[ev] = handlers[ev] || []).push(fn),
     document: { getElementById: () => canvas, createElement: () => canvas, documentElement: {}, fullscreenElement: null },
-    navigator: {}, location: { search: '' },
+    navigator: { getGamepads: () => padsRef.list }, location: { search: '' },
     localStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => store[k] = String(v), removeItem: k => delete store[k] },
     Image: class { set src(v) { } }, Audio: class { play() { return Promise.resolve(); } pause() { } },
     requestAnimationFrame: () => { }, performance: { now: () => 0 }, setTimeout: () => { }, MouseEvent: class { },
@@ -24,7 +24,7 @@ function makeEnv(storeInit = {}) {
   const G = win.__G;
   const held = new Set();
   const hold = (code, on) => { if (on && !held.has(code)) { held.add(code); key('keydown', code); } else if (!on && held.has(code)) { held.delete(code); key('keyup', code); } };
-  return { G, key, hold, store, tap: code => { key('keydown', code); G.step(1); key('keyup', code); } };
+  return { G, key, hold, store, padsRef, tap: code => { key('keydown', code); G.step(1); key('keyup', code); } };
 }
 
 let fails = 0;
@@ -251,7 +251,155 @@ ok(L.t > 7.2, '"Time to cut the cake!"');
 ok(G.revealT < 0 && G.palT !== undefined, 'and nothing was revealed: no pink, no blue');
 step(120 * 20);
 ok(L.active && G.state === 'play', 'the picture stays: now the real cake comes in');
+// --- level 2: only a friend starts it, by holding L for 2 seconds once the cake is out
+E.hold('KeyL', true); step(120 * 1); E.hold('KeyL', false); step(60);
+ok(!G.fade && L.active, 'a short press of L does nothing');
+E.hold('KeyL', true); step(120 * 2.2); E.hold('KeyL', false);
+ok(!!G.fade, 'holding L for 2 s starts level 2');
+for (let t = 0; t < 120 * 10 && G.fade; t++) step(1);
+ok(!L.active && G.players.every(p => p.x < 236 * T) && G.fade === null, 'spring: back in the garden');
+ok(G.caption && /It's time, let's drive to the hospital!/.test(G.caption.text), 'out in the garden: "It\'s time, let\'s drive to the hospital!"');
+ok(!G.crate, 'still no crate anywhere');
+const carProp = G.props.find(p => p.type === 'car');
+const tw = runRight(carProp.wx + 2 * T, 30);
+ok(!!G.fade, `both walk to the car (${tw.toFixed(0)}s)`);
+while (G.fade || G.state !== 'drive') { step(1); if (G.state === 'title') break; }
+ok(G.state === 'drive' && G.drive, 'the drive to the hospital starts');
+const scoreBefore = G.score;
+const D = driveToHospital(E, G);
+ok(D.parked, `drove to Södertälje sjukhus and parked in ${D.t.toFixed(1)}s (timer ${G.DRIVE_TIME}s): ${D.coins} coins, ${D.reds} red light(s), ${D.cramps} cramps, ${D.bumps} bumps, max ${D.vmax | 0} px/s`);
+ok(D.t > 40 && D.t < 80, 'a good drive takes about a minute');
+ok(D.cramps >= 5, `the cramps come more and more often (${D.cramps})`);
+ok(D.minVig > 0.45, `hammering the button keeps the view open enough (darkest ${D.minVig.toFixed(2)})`);
+ok(G.score === scoreBefore + D.coins - 2 * D.reds, 'coins count, red lights cost 2');
+for (let t = 0; t < 120 * 10 && (G.state === 'drive' || G.fade); t++) step(1);
+ok(G.state === 'play' && G.inHosp, 'cut to the hospital corridor');
+ok(G.players.every(p => p.x > 296 * T && p.x < 322 * T), 'both are in the corridor');
+ok(G.caption && /maternity ward/.test(G.caption.text), 'caption: the maternity ward');
+runRight(304 * T, 10); runRight(318 * T, 10);
+ok(!!G.hospEnd, 'they reach the delivery ward doors');
+G.step(120 * 2.5);
+{ const [a, b] = G.players, gap = (b.x + b.w / 2) - (a.x + a.w / 2);
+  ok(Math.abs(Math.abs(gap) - 14) < 3, `they walk together for the hug (gap ${gap.toFixed(0)}px)`);
+  ok(a.hugging && b.hugging, 'and hug'); }
+G.step(120 * 3);
+ok(G.hospEnd.t > 4 && G.revealT < 0, '"See you very soon, littlevän!", and still nothing revealed');
+G.step(120 * 20);
+ok(G.state === 'play' && G.inHosp && G.hospEnd, 'the end of level 2 stays on screen');
 
+// ------------------------------------------------- the drive (autopilot)
+// Botond: pure pursuit along the route, slowing for bends; Nika: hammers the right
+// button about 7 times a second during each cramp. Then parks in the bay nearest the entrance.
+function driveToHospital(E, G, opts = {}) {
+  const RT = G.RT, S = RT.S, d0 = G.drive;
+  const KEY = ['ArrowDown', 'ArrowRight', 'ArrowLeft', 'ArrowUp'];
+  const out = { t: 0, parked: false, coins: 0, reds: 0, cramps: 0, bumps: 0, vmax: 0, minVig: 1 };
+  let lastBump = 0, crampSeen = 0, phase = 'road', sp = RT.spots.find(s => s.free && s.side === 'R' && s.k === 8);
+  const L = RT.lot, toLot = (x, y) => [(x - L.x) * L.fx + (y - L.y) * L.fy, (x - L.x) * L.rx + (y - L.y) * L.ry], fromLot = (u, w) => [L.x + L.fx * u + L.rx * w, L.y + L.fy * u + L.ry * w];
+  for (let n = 0; n < 120 * 150; n++) {
+    const d = G.drive; if (!d || d.phase === 'parked') break;
+    let tx, ty, vt;
+    const [cu, cw] = toLot(d.x, d.y);
+    if (phase === 'road' && cu > 30 && Math.abs(cw) < 200) phase = 'aisle';
+    if (phase === 'road') {
+      const look = 90 + Math.max(0, d.v) * 0.28, j = RT.idxAt(d.s + look);
+      tx = S[j].x; ty = S[j].y;
+      const vm = { town: 430, ramp: 420, motorway: 800, city: 420 }[S[d.idx].kind];
+      vt = vm;
+      for (let k = d.idx; k < S.length && S[k].s < d.s + 200 + d.v * 0.9; k += 2) {
+        const bnd = Math.abs(G.angDiff2(S[Math.min(S.length - 1, k + 8)].h, S[Math.max(0, k - 8)].h));
+        if (bnd > 0.22) vt = Math.min(vt, 120 + 1.05 * Math.max(0, S[k].s - d.s) + (1.4 - Math.min(1.4, bnd)) * 160);
+      }
+      if (S.length - d.idx < 30) vt = Math.min(vt, 180);
+    } else if (phase === 'aisle') {
+      [tx, ty] = fromLot(sp.u - 40, -40); vt = 150;
+      if (Math.hypot(cu - (sp.u - 40), cw + 40) < 26) phase = 'in';
+      if (cu > sp.u - 40) phase = 'in';
+    } else {
+      [tx, ty] = fromLot(sp.u, sp.w + 60); vt = Math.abs(cw - sp.w) < 50 ? 40 : 75;
+      if (cw > sp.w - 4) vt = 0;
+    }
+    const err = G.angDiff2(Math.atan2(ty - d.y, tx - d.x), d.h);
+    E.hold('KeyA', err < -0.04); E.hold('KeyD', err > 0.04);
+    E.hold('KeyW', d.v < vt - 10); E.hold('KeyS', d.v > vt + 30 || (vt === 0 && d.v > 2));
+    // Nika
+    if (d.cramp && d.cramp.t > 0.3 && n % 17 === 0 && !opts.noNika) E.tap(KEY[d.cramp.btn]);
+    if (d.cramp) out.minVig = Math.min(out.minVig, d.vig);
+    if (d.cramps > crampSeen) crampSeen = d.cramps;
+    if (d.bumpT > lastBump + 0.1) out.bumps++;
+    lastBump = d.bumpT; out.vmax = Math.max(out.vmax, d.v);
+    G.step(1);
+    if (process.env.TRACE && n % 240 === 0) console.log(`     t${d.t.toFixed(0)} s${d.s | 0}/${RT.len | 0} v${d.v | 0} ${S[d.idx].leg.name} ${phase} lot ${cu | 0},${cw | 0}`);
+  }
+  for (const k of ['KeyA', 'KeyD', 'KeyW', 'KeyS']) E.hold(k, false);
+  const d = G.drive;
+  if (d) { out.t = d.t; out.parked = d.phase === 'parked'; out.coins = d.coinsGot; out.reds = d.reds; out.cramps = d.cramps; }
+  return out;
+}
+{
+  // skip straight to the drive from the operator menu
+  const E4 = makeEnv({ 'bigReveal.choice': 'B' }), G4 = E4.G;
+  E4.key('keydown', 'KeyO'); G4.step(245); E4.key('keyup', 'KeyO');
+  E4.tap('KeyD');
+  ok(G4.state === 'drive' && G4.drive && G4.drive.phase === 'ready', 'operator D: straight to the drive');
+  G4.step(120 * 3.2);
+  ok(G4.drive.phase === 'go', '3-2-1, go');
+  const R = G4.RT;
+  console.log(`   route ${(R.len / 1000).toFixed(1)}k px, ${R.S.length} samples, ${R.items.length} houses/trees, ${R.stubs.length} side streets, ${R.lights.length} lights, ${R.coins.length} coins, real ${(R.S[R.S.length - 1].m / 1000).toFixed(1)} km`);
+  ok(R.mans.some(m => /Salemsvägen/.test(m.text)) && R.mans.some(m => /E4\/E20/.test(m.text)) && R.mans.some(m => /Rosenborgsgatan/.test(m.text)), 'the GPS names the real streets');
+  // a cramp: ignored, the view closes; hammering the right button fights it back but the
+  // edges stay dark; a wrong button makes it worse; after 5-6 s it passes
+  const d = G4.drive; d.nextCramp = d.t;
+  G4.step(2);
+  ok(!!d.cramp && d.cramp.len >= 5 && d.cramp.len <= 6, `a cramp comes (${d.cramp && d.cramp.len.toFixed(1)}s)`);
+  G4.step(120 * 1.6);
+  const v1 = d.vig;
+  ok(v1 < 0.6, `ignored, the view closes in (${v1.toFixed(2)})`);
+  const KEY = ['ArrowDown', 'ArrowRight', 'ArrowLeft', 'ArrowUp'];
+  E4.tap(KEY[(d.cramp.btn + 1) % 4]);
+  ok(d.cramp && d.vig < v1 - 0.1, 'the wrong button makes it worse');
+  E4.tap(KEY[d.cramp.btn]); G4.step(1);
+  ok(d.cramp && d.vig > v1 - 0.06, 'one right press is not the end of it: the cramp goes on');
+  let lo = 1, hi = 0;
+  for (let k = 0; k < 120 * 2; k++) { if (k % 16 === 0) E4.tap(KEY[d.cramp.btn]); else G4.step(1); if (k > 120) { lo = Math.min(lo, d.vig); hi = Math.max(hi, d.vig); } }
+  ok(lo > 0.55 && hi <= 0.76, `pressing fast: the view opens, only the edges stay dark (${lo.toFixed(2)}..${hi.toFixed(2)})`);
+  let lo2 = 1;
+  for (let k = 0; k < 120 * 1.2 && d.cramp; k++) { if (k % 60 === 0) E4.tap(KEY[d.cramp.btn]); else G4.step(1); lo2 = Math.min(lo2, d.vig); }
+  ok(lo2 < lo - 0.15, `too slow: the view narrows (${lo2.toFixed(2)})`);
+  for (let k = 0; k < 120 * 4 && d.cramp; k++) G4.step(1);
+  ok(!d.cramp && d.cramp === null, 'after 5-6 s the cramp passes');
+  G4.step(120 * 1.5);
+  ok(d.vig > 0.95, 'and the view opens again');
+  // gamepads (standard mapping, as Chrome reports a DualShock 4 / DualSense): R2 / L2 analogue,
+  // left stick steers; Nika's pad: 0 cross, 1 circle, 2 square, 3 triangle
+  const pad = (i, over = {}) => ({ index: i, id: 'Wireless Controller (STANDARD GAMEPAD)', mapping: 'standard', axes: [over.ax || 0, 0, 0, 0], buttons: Array.from({ length: 17 }, (_, n) => ({ pressed: (over.b || {})[n] > 0.1, value: (over.b || {})[n] || 0 })) });
+  E4.padsRef.list = [pad(0, { b: { 9: 1 } }), null]; G4.step(1);
+  E4.padsRef.list = [pad(0), pad(1, { b: { 9: 1 } })]; G4.step(1);
+  E4.padsRef.list = [pad(0, { b: { 7: 0.8, 6: 0.3 }, ax: -0.6 }), pad(1, { b: { 3: 1 } })]; G4.step(1);
+  const I0 = G4.inp[0], I1 = G4.inp[1];
+  ok(Math.abs(I0.gas - 0.8) < 1e-6 && Math.abs(I0.brake - 0.3) < 1e-6 && I0.steer < -0.5 && I0.steer > -0.6, `pad 1: R2 gas ${I0.gas}, L2 brake ${I0.brake}, stick steer ${I0.steer.toFixed(2)}`);
+  ok(I1.faceP[3] && I1.face[3] && !I1.face[0], 'pad 2: triangle pressed');
+  G4.step(1);
+  ok(!I1.faceP[3] && I1.face[3], 'held: counts once');
+  E4.padsRef.list = [pad(0), pad(1)]; G4.step(1);
+  // the clock: orange under a minute, red under 45 s; after 1:30 the car helps
+  d.t = G4.DRIVE_TIME + 1; G4.step(2);
+  ok(d.assist, 'time is up: the car helps you along');
+}
+{
+  // parking: only a free bay, straight, counts
+  const E5 = makeEnv({ 'bigReveal.choice': 'A' }), G5 = E5.G;
+  E5.key('keydown', 'KeyO'); G5.step(245); E5.key('keyup', 'KeyO'); E5.tap('KeyD'); G5.step(120 * 3.2);
+  const d = G5.drive, R = G5.RT, L = R.lot;
+  const put = (sp, ang) => { d.x = sp.x; d.y = sp.y; d.h = L.a + ang; d.v = 0; d.idx = R.S.length - 1; };
+  const taken = R.spots.find(s => !s.free), free = R.spots.find(s => s.free);
+  put(free, 0.9); G5.step(120);
+  ok(d.phase === 'go', 'crooked in a free bay: not parked yet');
+  put(free, Math.PI / 2); G5.step(120);
+  ok(d.phase === 'parked', 'straight in a free bay: parked');
+  G5.step(120 * 6);
+  ok(G5.state === 'play' && G5.inHosp && R.solids.length > 10, 'then on to the hospital corridor');
+}
 // ------------------------------------------------- level sanity
 E = makeEnv({ 'bigReveal.choice': 'A' }); E.G.start();
 const T0 = E.G.tile;
@@ -293,6 +441,21 @@ ok(gapW >= 15, `the sea is too wide to jump (${gapW} tiles)`);
   ok(!pub.drunk, 'the third pint waits for Botond');
   put(b, pub.wx + 3.2 * T); G2.step(30);
   ok(pub.drunk, 'Botond takes it: egészségedre!');
+}
+// ------------------------------------------- secret section keys on the title screen
+{
+  const want = { 1: G => G.state === 'play' && G.players[0].x > 40 * T && G.players[0].x < 50 * T,
+    2: G => G.players[0].x > 80 * T && G.players[0].x < 86 * T && G.worn.cap === 0,
+    3: G => G.players[0].x > 115 * T && G.players[0].x < 120 * T && G.worn.badge === 1,
+    4: G => G.state === 'sail', 5: G => G.sailed && G.players[0].x > 164 * T && G.players[0].x < 170 * T,
+    6: G => G.nursery.active, 7: G => G.living.active, 8: G => G.caption && /hospital/.test(G.caption.text),
+    9: G => G.state === 'drive', 0: G => G.inHosp };
+  for (const n of Object.keys(want)) {
+    const E9 = makeEnv({}), G9 = E9.G; G9.step(5);
+    E9.tap('Digit' + n); G9.step(30);
+    ok(want[n](G9), `title screen, key ${n}: jumps to its section`);
+    if (G9.state === 'play' && !G9.living.active) ok(G9.players.every(p => p.ground), `  and both stand on the ground`);
+  }
 }
 console.log(fails ? `\n${fails} FAILED` : '\nall passed');
 process.exit(fails ? 1 : 0);
