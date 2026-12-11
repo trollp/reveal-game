@@ -2801,6 +2801,13 @@ function drawDrive() {
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     const path = () => {
       ctx.beginPath(); let first = true;
+      if (d.home) {                     // on the way home the line runs back towards Barrstigen 5
+        for (const ch of RT.chunks) {
+          if (ch.i0 > d.idx || !chVis(ch, 100)) { first = true; continue; }
+          for (let i = ch.i0; i <= Math.min(ch.i1, d.idx); i++) { if (first) { ctx.moveTo(S[i].x, S[i].y); first = false; } else ctx.lineTo(S[i].x, S[i].y); }
+        }
+        return;
+      }
       for (const ch of RT.chunks) {
         if (ch.i1 < d.idx || !chVis(ch, 100)) { first = true; continue; }
         for (let i = Math.max(ch.i0, d.idx); i <= ch.i1; i++) { if (first) { ctx.moveTo(S[i].x, S[i].y); first = false; } else ctx.lineTo(S[i].x, S[i].y); }
