@@ -484,7 +484,7 @@ ok(gapW >= 15, `the sea is too wide to jump (${gapW} tiles)`);
     const err = G7.angDiff(Math.atan2(tg.y - d.y, tg.x - d.x), d.h);
     const ahead = S[Math.max(0, d.idx - 40)], bend = Math.abs(G7.angDiff(ahead.h, S[d.idx].h));
     const lim = { town: 50, ramp: 70, motorway: 110, city: 40, lot: 10 }[S[d.idx].kind] / 0.135;
-    const vt = Math.min(lim * 0.95, bend > 0.6 ? 200 : bend > 0.3 ? 280 : 600, d.idx < 30 ? 120 : 1e9, d.idx < 12 ? 0 : 1e9);
+    const vt = Math.min(lim * 0.95, bend > 0.6 ? 200 : bend > 0.3 ? 280 : 600, d.idx < 30 ? 120 : 1e9, d.idx < 38 ? 0 : 1e9);
     E7.hold('KeyA', err < -0.06); E7.hold('KeyD', err > 0.06);
     E7.hold('KeyW', d.v < vt - 20); E7.hold('KeyS', d.v > vt + 30);
     const ph = (d.rockT % G7.ROCK) / G7.ROCK;
@@ -493,7 +493,7 @@ ok(gapW >= 15, `the sea is too wide to jump (${gapW} tiles)`);
     st(1); tt += 1 / 120;
   }
   for (const c of ['KeyA', 'KeyD', 'KeyW', 'KeyS', 'ArrowLeft', 'ArrowRight']) E7.hold(c, false);
-  ok(d.phase === 'parked', `drove all the way home to Barrstigen 5 in ${tt.toFixed(0)}s (${bumps0} bumps, ${d.wakes} wake-up${d.wakes === 1 ? '' : 's'}, calm ${d.calm.toFixed(2)})`);
+  ok(d.phase === 'parked' && d.idx > 20, `drove all the way home to Barrstigen 5 in ${tt.toFixed(0)}s (${bumps0} bumps, ${d.wakes} wake-up${d.wakes === 1 ? '' : 's'}, calm ${d.calm.toFixed(2)})`);
   for (let t = 0; t < 120 * 8 && G7.state !== 'scene'; t++) st(1);
   // the first night
   const N7 = G7.scene;

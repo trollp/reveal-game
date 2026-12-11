@@ -2957,7 +2957,7 @@ function drawDriveHUD() {
   {
     let man = RT.mans.find(mn => mn.s > d.s + 5) || RT.mans[RT.mans.length - 1], dist = Math.max(0, man.m - d.m), icon = man.icon, text = man.text, top = fmtDist(dist);
     if (d.inLot || d.s > RT.len - 40) { icon = 'park'; top = 'Park'; text = 'in a free spot near the main entrance'; }
-    if (d.home) { icon = d.idx < 40 ? 'flag' : 'straight'; top = d.idx < 40 ? 'Stop at home' : fmtDist(Math.max(0, d.m)); text = 'Home: Barrstigen 5, Rönninge'; }
+    if (d.home) { icon = d.idx < 70 ? 'flag' : 'straight'; top = d.idx < 70 ? 'Stop at home' : fmtDist(Math.max(0, d.m)); text = 'Home: Barrstigen 5, Rönninge'; }
     else if (d.wrongT > 1) { icon = 'uturn'; top = 'Turn around'; text = 'when it is safe'; }
     if (d.home && d.wrongT > 1) { icon = 'uturn'; top = 'Turn around'; text = 'when it is safe'; }
     const bw = 380, bx = VW / 2 - bw / 2, by = 8;
@@ -3188,9 +3188,9 @@ function updateHomeCalm(d, dt, go, steer, brake) {
   if (r > 0) { d.calm = Math.min(1, d.calm + 0.06); d.goodRocks++; } else if (r < 0) d.calm -= 0.015;
   if (d.calm <= 0) { d.wakes++; d.calm = 0.55; babyCry(); drivePop('Waaah!', '#fff3c4', true); d.shake = 0.2; }
   // home: stop in front of Barrstigen 5
-  if (d.idx <= 14 && Math.abs(d.v) < 40) {
+  if (d.idx <= 40 && Math.abs(d.v) < 70) {             // anywhere on the street in front of the house
     d.parkT += dt;
-    if (d.parkT > 0.6) { d.phase = 'parked'; d.endT = 0; d.v = 0; SFX.fanfare(); drivePop(d.wakes ? 'Home!' : 'Home, still asleep!', '#9dff9a', true); }
+    if (d.parkT > 0.4) { d.phase = 'parked'; d.endT = 0; d.v = 0; SFX.fanfare(); drivePop(d.wakes ? 'Home!' : 'Home, still asleep!', '#9dff9a', true); }
   } else d.parkT = 0;
 }
 
