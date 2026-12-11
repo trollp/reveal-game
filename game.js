@@ -647,7 +647,8 @@ let nursery = null, door = null;
 const LIV = { col: 268, x0: 269 * T, y0: 6 * T, w: 22 * T, h: 8 * T };
 const TV = { x: 279.5 * T - 136, y: 14 * T - 64 - 153, w: 272, h: 153 };   // on its feet, on the sideboard
 const JOHAN_AT = 284.2 * T, CAKE_AT = 5.4, LINE_AT = 7.2;
-let living = null, lastFrame = null;
+let living = null;
+const TV_DEPTH = 3;   // how many TVs-inside-TVs are drawn
 function freshLiving() {
   const guests = [
     { sprite: 'assets/npc_balint.png', x: 271.4, face: 1 }, { sprite: 'assets/npc_friend1.png', x: 272.9, face: 1 },
@@ -810,7 +811,15 @@ function updateLiving(dt) {
     particles.push({ x: LIV.x0 + rnd(0, LIV.w), y: LIV.y0 - 4, vx: rnd(-30, 30), vy: rnd(20, 60), g: 60, life: 4, size: rnd(3, 5), spark: cols[Math.floor(rnd(0, cols.length))], rot: 0, vr: 0 });
   }
 }
-function drawLiving() {
+// What the camera sees in the living room, without HUD: used again, smaller, inside the TV.
+function drawRoomView(depth) {
+  drawLiving(depth);
+  drawTiles();
+  for (const p of players) drawPlayer(p);
+  drawParticles();
+  drawLivingFront();
+}
+function drawLiving(depth = 0) {
   const L = living; if (!L) return;
   const ox = LIV.x0 - cam.x, oy = LIV.y0 - cam.y, W = LIV.w, H = LIV.h, fy = oy + H;
   if (ox > VW || ox + W < 0) return;
@@ -857,7 +866,13 @@ function drawLiving() {
   ctx.fillStyle = 'rgba(0,0,0,0.07)'; ctx.fillRect(cx - 202, oy, 2, H); ctx.fillRect(cx + 210, oy, 2, H);
   const tx = TV.x - cam.x, ty = TV.y - cam.y;
   ctx.fillStyle = '#0d0e11'; ctx.fillRect(tx - 3, ty - 3, TV.w + 6, TV.h + 6);                  // thin bezel
-  if (lastFrame && lastFrame.width) ctx.drawImage(lastFrame, tx, ty, TV.w, TV.h); else { ctx.fillStyle = '#223'; ctx.fillRect(tx, ty, TV.w, TV.h); }
+  ctx.fillStyle = '#d4d0c9'; ctx.fillRect(tx, ty, TV.w, TV.h);
+  if (L.active && depth < TV_DEPTH) {                    // the TV shows this very room, and in it the TV again...
+    ctx.save(); ctx.beginPath(); ctx.rect(tx, ty, TV.w, TV.h); ctx.clip();
+    ctx.translate(tx, ty); ctx.scale(TV.w / VW, TV.h / VH);
+    drawRoomView(depth + 1);
+    ctx.restore();
+  } else { ctx.fillStyle = '#1d2230'; ctx.fillRect(tx, ty, TV.w, TV.h); }
   ctx.fillStyle = 'rgba(255,255,255,0.04)'; ctx.fillRect(tx, ty, TV.w, TV.h / 2);
   ctx.strokeStyle = '#0d0e11'; ctx.lineWidth = 3; ctx.beginPath();                             // the two splayed feet
   ctx.moveTo(tx + 34, ty + TV.h + 3); ctx.lineTo(tx + 22, fy - 56); ctx.moveTo(tx + 34, ty + TV.h + 3); ctx.lineTo(tx + 46, fy - 56);
@@ -2302,11 +2317,6 @@ function drawEditorUI() {
 
 function draw() {
   drawFrame();
-  if (living && living.active && state === 'play') {      // keep a copy of this frame: it is what the TV shows next
-    if (!lastFrame) lastFrame = document.createElement('canvas');
-    if (lastFrame.width !== VW) { lastFrame.width = VW; lastFrame.height = VH; }
-    const lc = lastFrame.getContext('2d'); if (lc && lc.drawImage) lc.drawImage(cv, 0, 0);
-  }
 }
 function drawFrame() {
   if (state === 'sail' && sail) { drawSail(); drawCaption(); drawFade(); return; }
