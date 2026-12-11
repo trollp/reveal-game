@@ -34,7 +34,6 @@ const T = 32;
 // ---------------------------------------------------------------- safety
 let E = makeEnv();
 ok(E.G.state === 'title', 'boots to title');
-E.tap('Space'); ok(E.G.state === 'title', 'cannot start without a chosen answer');
 E.tap('KeyO'); E.G.step(10); ok(E.G.state === 'title', 'quick O tap does not open operator menu');
 E.key('keydown', 'KeyO'); E.G.step(120); ok(E.G.state === 'title', 'O held 1s: still title');
 E.G.step(125); ok(E.G.state === 'operator', 'O held 2s: operator menu opens');
@@ -42,11 +41,9 @@ E.key('keyup', 'KeyO');
 E.tap('Escape'); E.tap('F2'); ok(E.G.state === 'title', 'F2 ignored on title screen');
 E.key('keydown', 'KeyO'); E.G.step(245); E.key('keyup', 'KeyO');
 E.tap('F2'); ok(E.G.state === 'editor', 'F2 opens editor from operator menu');
-E.tap('F2'); ok(E.G.state === 'operator', 'leaving editor with no answer goes back to operator');
-E.tap('Digit2'); ok(E.store['bigReveal.choice'] === 'B', 'choice saved');
-E.tap('Escape'); E.tap('Space'); ok(E.G.state === 'play', 'game starts once answer is set');
-E = makeEnv(); E.G.start(); E.G.crateHit(0); E.G.crateHit(1);
-ok(E.G.crate.state === 'closed', 'crate stays closed when no answer is set');
+E.tap('Escape'); E.tap('Escape'); E = makeEnv(); E.tap('Space');
+ok(E.G.state === 'play', 'the game starts straight away: nothing to set up, nothing is revealed');
+ok(!E.G.crate, 'there is no reveal crate any more');
 E = makeEnv({ 'bigReveal.choice': 'A' });
 E.key('keydown', 'KeyO'); E.G.step(245); E.key('keyup', 'KeyO');
 E.tap('KeyC'); ok(!('bigReveal.choice' in E.store), 'C clears the saved answer');
@@ -203,10 +200,9 @@ let w = 0; while ((G.state === 'sail' || G.fade) && w < 120 * 15) { G.step(1); w
 ok(G.state === 'play' && G.sailed, 'arrived in Rönninge');
 ok(G.players.every(p => Math.abs(p.x - G.arrive().wx) < 80), 'both players on the Rönninge jetty');
 
-// walk to the crate in the back garden
-const cr = G.crate;
 // --- the nursery: in through the front door
-runRight(cr.x - 40, 30);
+runRight(1e9, 30);
+ok([...allCaptions].some(c => /Rönninge/.test(c)), 'caption: Rönninge');
 ok(!!G.fade, 'at the house, the front door leads inside');
 while (G.fade) step(1);
 const N = G.nursery, leftOf = () => N.left / N.total;
@@ -236,23 +232,25 @@ ok(N.phase === 'paint', 'together you tear it all off, right up to the ceiling')
 sweepAlone(0); sweepAlone(1);
 sweepTogether('paint');
 ok(N.phase === 'done', 'and paint every wall');
-for (let t = 0; t < 120 * 10 && (N.active || G.fade); t++) step(1);
-ok(N.done && !N.active && G.players.every(p => p.x > 192 * T && p.x < 200 * T), 'the room is ready; back out into the garden');
 ok([...allCaptions].some(c => /littlevän/.test(c)), 'caption: all ready for littlevän');
-const tw = runRight(cr.x - 40, 60);
-ok(G.players.every(p => p.x > cr.x - 60), `walked from the jetty to the back garden (${tw.toFixed(0)}s)`);
-ok([...allCaptions].some(c => /Rönninge/.test(c)), 'caption: Rönninge');
-G.step(60);
-G.crateHit(0); G.crateHit(1);
-ok(cr.state === 'drumroll', 'both bump the crate: drumroll');
-G.step(120 * 4.5);
-ok(cr.state === 'open' && G.revealT > 0, 'crate bursts');
-G.step(120 * 4);
-const [a, b] = G.players, gap = (b.x + b.w / 2) - (a.x + a.w / 2);
-ok(Math.abs(Math.abs(gap) - 14) < 3, `they walk together for the hug (gap ${gap.toFixed(0)}px)`);
-ok(a.hugging && b.hugging, 'and hug');
-G.step(120 * 6);
-ok(G.palT === 1, 'world fully in the reveal colours');
+// --- the ending: the living room, everyone is there, Johan and the cake
+for (let t = 0; t < 120 * 10 && (N.active || G.fade); t++) step(1);
+const L = G.living;
+ok(N.done && L.active, 'then: the living room');
+ok(G.players.every(p => p.x > 269 * T && p.x < 291 * T), 'Botond and Nika are in front of the TV');
+ok(L.guests.length >= 5, `friends are there too (${L.guests.length} + Johan)`);
+step(120 * 2);
+const stuck = G.players.map(p => p.x);
+for (const k of KEYS) { E.hold(k.r, true); E.hold(k.j, true); } step(120); release();
+ok(G.players.every((p, i) => Math.abs(p.x - stuck[i]) < 1), 'they just watch: no walking off');
+ok(!L.cake, 'no cake yet');
+step(120 * 4);
+ok(L.cake, 'Johan pulls the cake out of thin air');
+step(120 * 4);
+ok(L.t > 7.2, '"Time to cut the cake!"');
+ok(G.revealT < 0 && G.palT !== undefined, 'and nothing was revealed: no pink, no blue');
+step(120 * 20);
+ok(L.active && G.state === 'play', 'the picture stays: now the real cake comes in');
 
 // ------------------------------------------------- level sanity
 E = makeEnv({ 'bigReveal.choice': 'A' }); E.G.start();

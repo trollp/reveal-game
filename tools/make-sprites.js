@@ -50,6 +50,36 @@ const CHARACTERS = {
     top: '#d4a52a', topShade: '#b0861c', topTrim: '#c3961f',
     legs: '#3b3f4a', legsShade: '#2c2f38', shoes: '#5a3a24',
   },
+  // Johan: dark blond Swedish guy, short swept hair, clean-shaven, light blue shirt, chinos.
+  npc_johan: {
+    tall: true, hairStyle: 'swept', smile: 'closed', eye: '#5c7c9a',
+    hair: '#a8874e', hairShade: '#86683a', hairHi: '#c4a46a', brow: '#8a6c40',
+    skin: '#f4d2bb', skinShade: '#e0b398',
+    top: '#a9c8e8', topShade: '#88aacd',
+    legs: '#c9b48a', legsShade: '#a8936a', shoes: '#4a3424',
+  },
+  // the rest of the friends at the party (no specific people)
+  npc_friend1: {
+    tall: false, hairStyle: 'long', knit: true,
+    hair: '#4a2e1e', hairShade: '#331f14', hairHi: '#6a4430', brow: '#3a2418',
+    skin: '#f1cfb4', skinShade: '#dcae90',
+    top: '#4f7a52', topShade: '#3c5e3f', topTrim: '#46704a',
+    legs: '#2f3340', legsShade: '#22252f', shoes: '#3a2a20',
+  },
+  npc_friend2: {
+    tall: true, glasses: true, hoodie: true, smile: 'closed',
+    hair: '#1e1a18', hairShade: '#100e0d', hairHi: '#3a3330', brow: '#1e1a18',
+    skin: '#d9a77f', skinShade: '#bf8a62',
+    top: '#7d8188', topShade: '#63666c', topTrim: '#b9bcc2',
+    legs: '#3e5d86', legsShade: '#2f4868', shoes: '#ececec',
+  },
+  npc_friend3: {
+    tall: false, hairStyle: 'long', freckles: '#d09a74',
+    hair: '#e6cf8f', hairShade: '#c9b06e', hairHi: '#f4e3b0', brow: '#bfa262',
+    skin: '#f7dcc8', skinShade: '#e5bca2',
+    top: '#b5562e', topShade: '#934423',
+    legs: '#3b3f4a', legsShade: '#2c2f38', shoes: '#5a3a24',
+  },
 };
 
 // Leg poses per frame: knee and foot of the back and front leg (x, y),

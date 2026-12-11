@@ -304,7 +304,7 @@ function cutsceneTarget(p) {
 function updatePlayer(p, dt) {
   const I = inp[p.i];
   const target = cutsceneTarget(p);
-  const frozen = target !== null || !!fade;
+  const frozen = target !== null || !!fade || !!(living && living.active);
   let dir = frozen ? 0 : (I.right ? 1 : 0) - (I.left ? 1 : 0);
   if (target !== null) {
     const d = target - (p.x + p.w / 2);
@@ -515,8 +515,8 @@ const cam = { x: 0, y: 0 };
 function baseCamY() { return Math.max(0, GH * T - VH); }
 function updateCamera(dt, snap) {
   let tx, ty = baseCamY();
-  const inRoom = nursery && nursery.active;
-  if (inRoom) tx = NUR.col * T;
+  const inRoom = (nursery && nursery.active) || (living && living.active);
+  if (inRoom) tx = (living && living.active ? LIV.col : NUR.col) * T;
   else if (crate && (crate.state === 'drumroll' || (revealT >= 0 && revealT < 3.5))) tx = crate.x + crate.w / 2 - VW / 2;
   else {
     const [a, b] = players;
@@ -570,7 +570,7 @@ function update(dt) {
     // operator menu: HOLD O for 2 seconds (a stray tap must never show the answer)
     opHold = keys.has('KeyO') ? opHold + dt : 0;
     if (opHold >= 2) { opHold = 0; state = 'operator'; }
-    else if ((inp[0].start || inp[1].start || anyPadPress) && reveal) startGame();
+    else if (inp[0].start || inp[1].start || anyPadPress) startGame();
     for (const p of players) { p.vy = Math.min(p.vy + GRAV * dt, MAXFALL); moveBody(p, dt); }
   } else if (state === 'operator') {
     if (kp('Digit1') || kp('Numpad1')) { setReveal('A'); opMsg = 'Reveal set to A (saved)'; SFX.lamp(); }
@@ -588,6 +588,7 @@ function update(dt) {
     keepTogether();
     updateGates(dt);
     updateNursery(dt);
+    updateLiving(dt);
     for (const e of enemies) updateEnemy(e, dt);
     enemies = enemies.filter(e => !e.dead);
     for (const k of coins) if (!k.got) for (const p of players)
@@ -642,6 +643,20 @@ const NUR = { col: 238, x0: 239 * T, y0: 6 * T, cw: 16, nx: 44, ny: 16 };   // b
 const NUR_WIN = { x0: 248 * T, x1: 252 * T, y0: 7 * T, y1: 9 * T + 16 };     // the window
 const SAGE = '#b4c8a5';                  // the new colour: soft sage, gives nothing away
 let nursery = null, door = null;
+// ---- the ending: the living room at Barrstigen 5, everyone gathered in front of the TV
+const LIV = { col: 268, x0: 269 * T, y0: 6 * T, w: 22 * T, h: 8 * T };
+const TV = { x: 275.5 * T, y: 14 * T - 60 - 144, w: 256, h: 144 };
+const JOHAN_AT = 284.2 * T, CAKE_AT = 5.4, LINE_AT = 7.2;
+let living = null, lastFrame = null;
+function freshLiving() {
+  const guests = [
+    { sprite: 'assets/npc_balint.png', x: 271.4, face: 1 }, { sprite: 'assets/npc_friend1.png', x: 272.9, face: 1 },
+    { sprite: 'assets/npc_peti.png', x: 274.4, face: 1 },
+    { sprite: 'assets/npc_friend2.png', x: 285.9, face: -1 }, { sprite: 'assets/npc_friend3.png', x: 287.4, face: -1 },
+  ].map(g => Object.assign(g, { wx: g.x * T }));
+  for (const g of guests.concat([{ sprite: 'assets/npc_johan.png' }])) if (!npcImgs[g.sprite]) { const im = new Image(); im.src = g.sprite; npcImgs[g.sprite] = im; }
+  return { active: false, t: 0, guests, johan: { sprite: 'assets/npc_johan.png', wx: 289 * T, face: -1, walk: false }, cake: false, magic: false };
+}
 function freshNursery() {
   const cells = new Uint8Array(NUR.nx * NUR.ny);           // 0 old wallpaper, 1 bare, 2 painted, 3 window
   let total = 0;
@@ -652,6 +667,7 @@ function freshNursery() {
   return { active: false, done: false, phase: 'tear', cells, total, left: total, t: 0, sndT: 0 };
 }   // what each player picked up (PhD cap, work badge), floating texts
 const npcImgs = {};
+for (const n of ['balint', 'peti', 'johan', 'friend1', 'friend2', 'friend3']) { const im = new Image(); im.src = `assets/npc_${n}.png`; npcImgs[`assets/npc_${n}.png`] = im; }   // load everyone up front
 function groundTop(tx) {
   for (let ty = 0; ty < GH; ty++) { const c = tile(tx, ty); if (solid(c) && c !== 'c') return ty * T; }
   return GH * T;
@@ -671,7 +687,7 @@ function buildStory() {
     props.push(p);
   }
 }
-function resetStory() { nursery = freshNursery(); worn = {}; pops = []; sailed = false; fade = null; sail = null; capQueue = []; capCur = null; resetGates(); }
+function resetStory() { nursery = freshNursery(); living = freshLiving(); worn = {}; pops = []; sailed = false; fade = null; sail = null; capQueue = []; capCur = null; resetGates(); }
 
 // ---- captions: a banner near the top, one at a time
 function showCard(text, sub) { capQueue = []; capCur = { text, sub, t: 0 }; }
@@ -761,6 +777,108 @@ function enterNursery() {
   updateCamera(0, true);
   showCard('Off with the old wallpaper!', 'All of it, right up to the ceiling');
 }
+function enterLiving() {
+  nursery.active = false; nursery.done = true;
+  living.active = true; living.t = 0;
+  players.forEach((p, i) => {
+    p.x = (i ? 281.2 : 278.2) * T - p.w / 2; p.y = 14 * T - p.h - 1; p.vx = p.vy = 0; p.onPlayer = null;
+    p.face = i ? -1 : 1; p.safe = { x: p.x, y: p.y };
+  });
+  updateCamera(0, true);
+}
+function updateLiving(dt) {
+  const L = living;
+  if (!L || !L.active || fade) return;   // the scene starts once the room has faded in
+  L.t += dt;
+  const j = L.johan;
+  j.walk = L.t > 2.2 && j.wx > JOHAN_AT;
+  if (j.walk) j.wx = Math.max(JOHAN_AT, j.wx - 70 * dt);
+  // Johan waves his hands... sparkles gather... and a cake appears out of thin air
+  const hx = j.wx - 10, hy = 14 * T - 26;
+  if (L.t > CAKE_AT - 1.4 && !L.cake) {
+    if (!L.magic) { L.magic = true; [784, 988, 1175, 1568, 1976].forEach((f, i) => tone(f, 0.3, 'triangle', 0.05, null, i * 0.2)); }
+    if (Math.random() < dt * 40) { const a = rnd(0, 6.28), r = rnd(30, 60); particles.push({ x: hx + Math.cos(a) * r, y: hy + Math.sin(a) * r, vx: -Math.cos(a) * r * 1.3, vy: -Math.sin(a) * r * 1.3, g: 0, life: 0.7, size: 3, spark: Math.random() < 0.5 ? '#fff6c8' : '#ffffff', rot: 0, vr: 0 }); }
+  }
+  if (L.t > CAKE_AT && !L.cake) {
+    L.cake = true;
+    noise(0.35, 0.12, 0, false, 900); SFX.fanfare();
+    for (let i = 0; i < 18; i++) particles.push({ x: hx + rnd(-10, 10), y: hy + rnd(-10, 6), vx: rnd(-90, 90), vy: rnd(-90, 40), g: -20, life: 0.9, size: rnd(8, 16), puff: true, rot: 0, vr: 0 });
+    for (let i = 0; i < 24; i++) sparkle(hx + rnd(-20, 20), hy + rnd(-20, 10));
+  }
+  if (L.cake && Math.random() < dt * 30) {           // confetti in gold, cream and green: nothing that hints at anything
+    const cols = ['#ffd95a', '#fff3c4', '#9ed49a', '#ffffff', '#f2b05a'];
+    particles.push({ x: LIV.x0 + rnd(0, LIV.w), y: LIV.y0 - 4, vx: rnd(-30, 30), vy: rnd(20, 60), g: 60, life: 4, size: rnd(3, 5), spark: cols[Math.floor(rnd(0, cols.length))], rot: 0, vr: 0 });
+  }
+}
+function drawLiving() {
+  const L = living; if (!L) return;
+  const ox = LIV.x0 - cam.x, oy = LIV.y0 - cam.y, W = LIV.w, H = LIV.h, fy = oy + H;
+  if (ox > VW || ox + W < 0) return;
+  ctx.fillStyle = '#efe1c9'; ctx.fillRect(ox, oy, W, H);                                   // warm wall
+  ctx.fillStyle = 'rgba(180,150,110,0.08)'; for (let x = 0; x < W; x += 24) ctx.fillRect(ox + x, oy, 12, H);
+  // window: winter evening outside, snow falling on the garden
+  const wx = ox + 22, wy = oy + 30, ww = 104, wh = 110;
+  ctx.fillStyle = '#f7f3ea'; ctx.fillRect(wx - 7, wy - 7, ww + 14, wh + 14);
+  const g = ctx.createLinearGradient(0, wy, 0, wy + wh); g.addColorStop(0, '#2b3f6b'); g.addColorStop(1, '#6d84b0'); ctx.fillStyle = g; ctx.fillRect(wx, wy, ww, wh);
+  ctx.fillStyle = '#eef3fa'; ctx.fillRect(wx, wy + wh - 22, ww, 22);
+  for (let i = 0; i < 4; i++) { const px = wx + 12 + i * 26, ph = 34 + hash(i, 7) * 20; ctx.fillStyle = '#20382a'; ctx.beginPath(); ctx.moveTo(px - 11, wy + wh - 18); ctx.lineTo(px, wy + wh - 18 - ph); ctx.lineTo(px + 11, wy + wh - 18); ctx.fill(); ctx.fillStyle = '#f4f7fb'; ctx.beginPath(); ctx.moveTo(px - 5, wy + wh - 18 - ph * 0.55); ctx.lineTo(px, wy + wh - 18 - ph); ctx.lineTo(px + 5, wy + wh - 18 - ph * 0.55); ctx.fill(); }
+  ctx.fillStyle = '#ffffff'; for (let i = 0; i < 26; i++) ctx.fillRect(wx + (hash(i, 3) * ww + time * 6) % ww, wy + (hash(i, 5) * wh + time * (14 + hash(i, 8) * 14)) % wh, 2, 2);
+  ctx.fillStyle = '#f7f3ea'; ctx.fillRect(wx + ww / 2 - 3, wy, 6, wh); ctx.fillRect(wx, wy + wh / 2 - 3, ww, 6);
+  // string lights along the top, warm white
+  ctx.strokeStyle = '#6b5a44'; ctx.lineWidth = 1; ctx.beginPath();
+  for (let x = 0; x <= W; x += 8) ctx.lineTo(ox + x, oy + 10 + Math.sin(x / W * Math.PI * 6) * -6 + 6);
+  ctx.stroke();
+  for (let i = 0; i < 28; i++) { const x = i * W / 28 + 12, y = oy + 16 + Math.sin(x / W * Math.PI * 6) * -6; ctx.fillStyle = `rgba(255,214,140,${0.6 + 0.4 * Math.sin(time * 3 + i)})`; ctx.beginPath(); ctx.arc(ox + x, y, 3, 0, 7); ctx.fill(); }
+  // pictures: Courage, and the two flags
+  const frame = (x, y, w, h) => { ctx.fillStyle = '#5a4632'; ctx.fillRect(x - 4, y - 4, w + 8, h + 8); ctx.fillStyle = '#f6f2ea'; ctx.fillRect(x, y, w, h); };
+  frame(ox + 168, oy + 44, 46, 34);
+  ctx.fillStyle = '#7fb3d9'; ctx.fillRect(ox + 168, oy + 64, 46, 14);
+  ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(ox + 190, oy + 48); ctx.lineTo(ox + 190, oy + 64); ctx.lineTo(ox + 202, oy + 64); ctx.fill();
+  ctx.fillStyle = '#c0392b'; ctx.fillRect(ox + 180, oy + 64, 26, 4);
+  frame(ox + 506, oy + 40, 22, 15); ctx.fillStyle = '#ce2939'; ctx.fillRect(ox + 506, oy + 40, 22, 5); ctx.fillStyle = '#477050'; ctx.fillRect(ox + 506, oy + 50, 22, 5);
+  frame(ox + 538, oy + 40, 22, 15); ctx.fillStyle = '#0057b7'; ctx.fillRect(ox + 538, oy + 40, 22, 8); ctx.fillStyle = '#ffd700'; ctx.fillRect(ox + 538, oy + 48, 22, 7);
+  // sofa under the window, a plant and a floor lamp on the right
+  ctx.fillStyle = '#7d8a77'; ctx.fillRect(ox + 4, fy - 46, 150, 22); ctx.fillStyle = '#6a7765'; ctx.fillRect(ox + 4, fy - 26, 150, 18); ctx.fillRect(ox, fy - 52, 14, 46); ctx.fillRect(ox + 146, fy - 52, 14, 46);
+  ctx.fillStyle = '#3b2c20'; ctx.fillRect(ox + 10, fy - 8, 5, 8); ctx.fillRect(ox + 142, fy - 8, 5, 8);
+  ctx.fillStyle = '#c98b5a'; ctx.fillRect(ox + W - 40, fy - 22, 22, 22); ctx.fillStyle = '#3f7a46'; for (let i = 0; i < 5; i++) { ctx.beginPath(); ctx.ellipse(ox + W - 29 + (i - 2) * 6, fy - 36 - (i % 2) * 8, 5, 14, (i - 2) * 0.35, 0, 7); ctx.fill(); }
+  ctx.fillStyle = '#3a3a3a'; ctx.fillRect(ox + W - 70, fy - 120, 3, 120); ctx.fillStyle = '#f3e1b6'; ctx.beginPath(); ctx.moveTo(ox + W - 82, fy - 122); ctx.lineTo(ox + W - 74, fy - 140); ctx.lineTo(ox + W - 62, fy - 140); ctx.lineTo(ox + W - 54, fy - 122); ctx.fill();
+  const lg = ctx.createRadialGradient(ox + W - 68, fy - 120, 0, ox + W - 68, fy - 120, 70); lg.addColorStop(0, 'rgba(255,220,150,0.35)'); lg.addColorStop(1, 'rgba(255,220,150,0)'); ctx.fillStyle = lg; ctx.fillRect(ox + W - 140, fy - 190, 140, 140);
+  // the huge TV on a low bench, showing... this game (and the TV inside it, and so on)
+  const tx = TV.x - cam.x, ty = TV.y - cam.y;
+  ctx.fillStyle = '#5a4632'; ctx.fillRect(tx - 20, fy - 34, TV.w + 40, 34); ctx.fillStyle = '#4a3828'; ctx.fillRect(tx - 20, fy - 34, TV.w + 40, 4);
+  ctx.fillStyle = '#16171b'; ctx.fillRect(tx - 7, ty - 7, TV.w + 14, TV.h + 14); ctx.fillRect(tx + TV.w / 2 - 8, ty + TV.h + 7, 16, fy - 34 - ty - TV.h - 7);
+  if (lastFrame && lastFrame.width) ctx.drawImage(lastFrame, tx, ty, TV.w, TV.h); else { ctx.fillStyle = '#223'; ctx.fillRect(tx, ty, TV.w, TV.h); }
+  ctx.fillStyle = 'rgba(255,255,255,0.05)'; ctx.fillRect(tx, ty, TV.w, TV.h / 2);
+  // the guests (and Johan, coming in with... nothing, yet)
+  const cheer = L.cake;
+  for (const gst of L.guests) drawNpc(gst.wx - cam.x + 16, fy, gst, cheer ? (Math.floor(time * 2 + gst.x) % 2 ? 5 : 0) : 0);
+  const j = L.johan, jx = j.wx - cam.x + 16;
+  drawNpc(jx, fy, j, j.walk ? [1, 2, 3, 2][Math.floor(time * 8) % 4] : (L.magic && !L.cake) ? 5 : 0);
+}
+function drawCake(x, y) {               // white cake, two tiers, gives nothing away; y = bottom
+  ctx.fillStyle = '#d9c7a8'; ctx.fillRect(x - 18, y - 2, 36, 3);              // plate
+  ctx.fillStyle = '#fbf8f2'; ctx.fillRect(x - 15, y - 16, 30, 14); ctx.fillRect(x - 10, y - 27, 20, 11);
+  ctx.fillStyle = '#efe7d8'; ctx.fillRect(x - 15, y - 6, 30, 4); ctx.fillRect(x - 10, y - 19, 20, 3);
+  ctx.fillStyle = '#ffffff'; for (let i = 0; i < 6; i++) ctx.beginPath(), ctx.arc(x - 12.5 + i * 5, y - 16, 2.5, 0, 7), ctx.fill();
+  const sp = ['#ffd95a', '#9ed49a', '#f2b05a'];
+  for (let i = 0; i < 10; i++) { ctx.fillStyle = sp[i % 3]; ctx.fillRect(x - 13 + hash(i, 4) * 26, y - 14 + hash(i, 6) * 10, 2, 1); }
+  ctx.fillStyle = '#e8b830'; ctx.font = 'bold 12px "Segoe UI", sans-serif'; ctx.textAlign = 'center'; ctx.fillText('?', x, y - 29); ctx.textAlign = 'left';
+}
+function drawLivingFront() {            // things in front of the people: the cake, the controllers, the final words
+  const L = living; if (!L || !L.active) return;
+  for (const p of players) {           // Botond and Nika hold their controllers
+    const hx = p.x + p.w / 2 + p.face * 7 - cam.x, hy = p.y + 27 - cam.y;
+    ctx.fillStyle = '#2b2d33'; ctx.fillRect(hx - 5, hy - 2, 10, 5); ctx.fillStyle = '#c0392b'; ctx.fillRect(hx + 1, hy - 1, 2, 2);
+  }
+  if (L.cake) drawCake(L.johan.wx - cam.x + 16 - 12, 14 * T - 18 - cam.y);
+  if (L.t > LINE_AT) {
+    const a = clamp((L.t - LINE_AT) / 0.8, 0, 1), s = 0.85 + 0.15 * easeOutBack(a);
+    ctx.globalAlpha = a; ctx.save(); ctx.translate(VW / 2, 70); ctx.scale(s, s);
+    bigText('Time to cut the cake!', 0, 0, 44, '#ffffff', '#5a3a20'); ctx.restore();
+    if (L.t > LINE_AT + 1.4) { ctx.globalAlpha = clamp((L.t - LINE_AT - 1.4) / 0.8, 0, 1); bigText(C.endText, VW / 2, 112, 20, '#fff', '#5a3a20'); }
+    ctx.globalAlpha = 1;
+  }
+}
 function exitNursery() {
   nursery.active = false; nursery.done = true;
   placePlayers(195 * T, 14);
@@ -771,7 +889,7 @@ function updateNursery(dt) {
   if (!n || !n.active) return;
   n.t += dt; n.sndT -= dt;
   if (n.phase === 'done') {
-    if (n.t > 5.5 && !fade) startFade(exitNursery, null, null, 0.4);
+    if (n.t > 5.5 && !fade) startFade(enterLiving, 'And today…', null, 1.8);
     return;
   }
   const from = n.phase === 'tear' ? 0 : 1, to = from + 1;
@@ -862,12 +980,18 @@ function drawForest(p, groundY) {
   for (let wx = x0, i = 0; wx < x1; wx += 22, i++) {
     const sx = par(wx, 0.6); if (sx < -40 || sx > VW + 40) continue;
     const h = 60 + hash(i, 11) * 50, y = groundY - 6 - hash(i, 5) * 10;
-    if (hash(i, 9) > 0.45) {                          // pine
-      ctx.fillStyle = 'rgba(30,90,52,0.55)';
+    if (hash(i, 9) > 0.45) {                          // pine, with snow on its branches
+      ctx.fillStyle = 'rgba(30,70,52,0.6)';
       ctx.beginPath(); ctx.moveTo(sx - 16, y); ctx.lineTo(sx, y - h); ctx.lineTo(sx + 16, y); ctx.fill();
-    } else {                                          // birch / leafy
-      ctx.fillStyle = 'rgba(58,120,60,0.5)';
-      ctx.beginPath(); ctx.arc(sx, y - h * 0.65, 20, 0, 7); ctx.arc(sx + 10, y - h * 0.5, 16, 0, 7); ctx.fill();
+      ctx.fillStyle = 'rgba(245,249,253,0.85)';
+      ctx.beginPath(); ctx.moveTo(sx - 6, y - h * 0.62); ctx.lineTo(sx, y - h); ctx.lineTo(sx + 6, y - h * 0.62); ctx.fill();
+      ctx.fillRect(sx - 12, y - h * 0.3, 24, 3);
+    } else {                                          // bare winter birch
+      ctx.fillStyle = 'rgba(240,240,236,0.8)'; ctx.fillRect(sx - 2, y - h * 0.9, 4, h * 0.9);
+      ctx.fillStyle = 'rgba(60,60,60,0.5)'; for (let k = 0; k < 4; k++) ctx.fillRect(sx - 2, y - h * (0.2 + k * 0.18), 3, 2);
+      ctx.strokeStyle = 'rgba(90,80,70,0.45)'; ctx.lineWidth = 1; ctx.beginPath();
+      for (let k = 0; k < 4; k++) { const by = y - h * (0.45 + k * 0.12), d = k % 2 ? 1 : -1; ctx.moveTo(sx, by); ctx.lineTo(sx + d * 12, by - 10); }
+      ctx.stroke();
     }
   }
 }
@@ -881,6 +1005,7 @@ function drawProps() {               // world layer, before the tiles
       case 'apartment': drawApartment(x, gy); break;
       case 'university': drawUniversity(x, gy); break;
       case 'nursery': drawNursery(); break;
+      case 'living': drawLiving(); break;
       case 'office': drawOffice(x, gy); break;
       case 'stage': drawStage(x, gy); break;
       case 'pub': drawPub(x, gy, p); break;
@@ -917,6 +1042,7 @@ function drawSign(x, gy, text, style) {
     ctx.fillStyle = P.wood; ctx.fillRect(x - w / 2, gy - 64, w, 20);
     ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.fillText(text, x, gy - 50); ctx.textAlign = 'left';
   }
+  if (x + cam.x >= SNOW_X) snowCap(x - w / 2 - 2, style === 'street' ? gy - 80 : gy - 66, w + 4, 4);
 }
 function drawApartment(x, gy) {      // a modern Liljeholmen block
   const w = 330, fl = 7, fh = 30, top = gy - fl * fh - 8;
@@ -970,22 +1096,33 @@ function drawHouse(x0, p) {          // Barrstigen 5: split-level, one storey at
   ctx.fillRect(x0 + dep, yG - 36, 72, 3);
   // overgrown front garden: honeysuckle, the red-tipped shrub, a round green one, lavender
   const bush = (x, y, r, c1, c2) => { ctx.fillStyle = c1; ctx.beginPath(); ctx.arc(x, y - r, r, 0, 7); ctx.arc(x + r * 0.8, y - r * 0.7, r * 0.8, 0, 7); ctx.arc(x - r * 0.8, y - r * 0.6, r * 0.7, 0, 7); ctx.fill(); if (c2) { ctx.fillStyle = c2; for (let i = 0; i < 6; i++) ctx.fillRect(x - r + hash(i, 1) * r * 2, y - r * 2 + hash(i, 2) * r, 3, 3); } };
-  bush(x0 - 70, yS, 20, '#8fbf4a', '#c8e07a');
-  bush(x0 - 22, yS, 15, '#5f8f3a', '#c0552e');
-  bush(x0 + 14, yS, 22, '#3f7f3a');
-  for (let i = 0; i < 14; i++) { ctx.fillStyle = i % 4 === 0 ? '#d9443a' : '#8f7bd0'; ctx.fillRect(x0 - 130 + i * 6, yS - 6 - (i % 3) * 2, 3, 4); }
+  // (winter: the garden sleeps under the snow)
+  const snowy = (x, y, r) => { ctx.fillStyle = '#f4f8fc'; ctx.beginPath(); ctx.arc(x, y - r * 1.55, r * 0.75, Math.PI, 0); ctx.arc(x + r * 0.7, y - r * 1.25, r * 0.55, Math.PI, 0); ctx.arc(x - r * 0.7, y - r * 1.1, r * 0.5, Math.PI, 0); ctx.fill(); };
+  bush(x0 - 70, yS, 20, '#6f8f4a'); snowy(x0 - 70, yS, 20);
+  bush(x0 - 22, yS, 15, '#4f6f3a', '#9c4a2e'); snowy(x0 - 22, yS, 15);
+  bush(x0 + 14, yS, 22, '#2f5f3a'); snowy(x0 + 14, yS, 22);
+  ctx.fillStyle = '#f4f8fc'; ctx.beginPath(); ctx.ellipse(x0 - 105, yS, 34, 6, 0, Math.PI, 0); ctx.fill();   // a drift over the flower bed
+  // snow on the roof, the chimney, the canopy and the deck railing; warm light in the windows
+  snowCap(x0 - 10, yR - 9, dep + 20, 7); snowCap(x0 + 40, yR - 34, 18, 4);
+  snowCap(x0 - 40, yR + 16, 40, 4); snowCap(x0 + dep, yG - 36, 72, 4);
+  ctx.fillStyle = 'rgba(255,214,140,0.35)'; ctx.fillRect(x0 + 96, yR + 20, 36, 44); ctx.fillRect(x0 + 196, yR + 20, 40, 44);
 }
 function drawMailbox(x, gy) {
   ctx.save(); ctx.translate(x, gy); ctx.rotate(0.16);
   ctx.fillStyle = '#6b7078'; ctx.fillRect(-2, -38, 4, 38);
   ctx.fillStyle = '#c3c7cc'; ctx.fillRect(-10, -52, 20, 15);
   ctx.fillStyle = '#9aa0a8'; ctx.fillRect(-10, -42, 20, 3);
+  snowCap(-11, -52, 22, 5);
   ctx.restore();
 }
-function drawTree(x, gy) {
-  ctx.fillStyle = '#6a4a32'; ctx.fillRect(x - 5, gy - 60, 10, 60);
-  ctx.fillStyle = P.hillNear; ctx.beginPath(); ctx.arc(x, gy - 84, 30, 0, 7); ctx.arc(x - 24, gy - 66, 20, 0, 7); ctx.arc(x + 24, gy - 66, 22, 0, 7); ctx.fill();
-  ctx.fillStyle = P.bush; ctx.beginPath(); ctx.arc(x - 8, gy - 92, 16, 0, 7); ctx.fill();
+function drawTree(x, gy) {               // a snowy spruce in the back garden
+  ctx.fillStyle = '#5a3e2a'; ctx.fillRect(x - 4, gy - 18, 8, 18);
+  for (let k = 0; k < 4; k++) {
+    const by = gy - 14 - k * 26, hw = 40 - k * 8;
+    ctx.fillStyle = '#24513a'; ctx.beginPath(); ctx.moveTo(x - hw, by); ctx.lineTo(x, by - 40); ctx.lineTo(x + hw, by); ctx.fill();
+    ctx.fillStyle = '#f4f8fc'; ctx.beginPath(); ctx.moveTo(x - hw, by); ctx.quadraticCurveTo(x - hw * 0.5, by - 8, x, by - 3); ctx.quadraticCurveTo(x + hw * 0.5, by - 8, x + hw, by); ctx.lineTo(x + hw - 4, by - 4); ctx.lineTo(x - hw + 4, by - 4); ctx.fill();
+  }
+  ctx.fillStyle = '#f4f8fc'; ctx.beginPath(); ctx.moveTo(x - 7, gy - 108); ctx.lineTo(x, gy - 134); ctx.lineTo(x + 7, gy - 108); ctx.fill();
 }
 // ---- light life milestones: Botond's PhD, Nika's job, concerts, the pub
 function drawUniversity(x, gy) {       // red brick, arched entrance, clock tower
@@ -1090,8 +1227,10 @@ function drawNursery() {
   // the window with its frame, light coming in
   const wx = NUR_WIN.x0 - cam.x, wy = NUR_WIN.y0 - cam.y, ww = NUR_WIN.x1 - NUR_WIN.x0, wh = NUR_WIN.y1 - NUR_WIN.y0;
   ctx.fillStyle = '#f4f1ea'; ctx.fillRect(wx - 8, wy - 8, ww + 16, wh + 16);
-  const g = ctx.createLinearGradient(0, wy, 0, wy + wh); g.addColorStop(0, '#8fc3f2'); g.addColorStop(1, '#cfe7f7'); ctx.fillStyle = g; ctx.fillRect(wx, wy, ww, wh);
-  ctx.fillStyle = '#3f7d46'; for (let i = 0; i < 6; i++) { ctx.beginPath(); ctx.moveTo(wx + 8 + i * 22, wy + wh); ctx.lineTo(wx + 19 + i * 22, wy + wh - 40 - hash(i, 4) * 25); ctx.lineTo(wx + 30 + i * 22, wy + wh); ctx.fill(); }   // pines outside
+  const g = ctx.createLinearGradient(0, wy, 0, wy + wh); g.addColorStop(0, '#9fb3cf'); g.addColorStop(1, '#dde6f0'); ctx.fillStyle = g; ctx.fillRect(wx, wy, ww, wh);
+  ctx.fillStyle = '#eef3fa'; ctx.fillRect(wx, wy + wh - 14, ww, 14);
+  for (let i = 0; i < 6; i++) { const ph = 40 + hash(i, 4) * 25; ctx.fillStyle = '#24513a'; ctx.beginPath(); ctx.moveTo(wx + 8 + i * 22, wy + wh - 10); ctx.lineTo(wx + 19 + i * 22, wy + wh - 10 - ph); ctx.lineTo(wx + 30 + i * 22, wy + wh - 10); ctx.fill(); ctx.fillStyle = '#f4f8fc'; ctx.beginPath(); ctx.moveTo(wx + 14 + i * 22, wy + wh - 10 - ph * 0.6); ctx.lineTo(wx + 19 + i * 22, wy + wh - 10 - ph); ctx.lineTo(wx + 24 + i * 22, wy + wh - 10 - ph * 0.6); ctx.fill(); }   // snowy pines outside
+  ctx.fillStyle = '#ffffff'; for (let i = 0; i < 20; i++) ctx.fillRect(wx + (hash(i, 3) * ww + time * 5) % ww, wy + (hash(i, 5) * wh + time * (14 + hash(i, 8) * 12)) % wh, 2, 2);
   ctx.fillStyle = '#f4f1ea'; ctx.fillRect(wx + ww / 2 - 3, wy, 6, wh); ctx.fillRect(wx, wy + wh / 2 - 3, ww, 6);
   ctx.fillStyle = '#e2ddd2'; ctx.fillRect(wx - 14, wy + wh + 8, ww + 28, 6);                  // sill
   ctx.fillStyle = '#f4f1ea'; ctx.fillRect(ox, oy + Hh - 10, W, 10);                           // skirting board
@@ -1163,11 +1302,11 @@ function drawPops() {
     ctx.globalAlpha = a; bigText(q.text, q.x - cam.x, q.y - cam.y - q.t * 18, 16, '#fff', P.textShadow); ctx.globalAlpha = 1;
   }
 }
-function drawNpc(x, gy, p) {
+function drawNpc(x, gy, p, frame) {
   const im = npcImgs[p.sprite];
   if (im && im.complete && im.naturalWidth) {
-    const fw = im.naturalWidth / 6, f = Math.floor(time * 2 + p.x) % 2 ? 5 : 0;
-    ctx.save(); ctx.translate(x, gy); ctx.scale(-1, 1);   // facing the arriving players
+    const fw = im.naturalWidth / 6, f = frame !== undefined ? frame : Math.floor(time * 2 + p.x) % 2 ? 5 : 0;
+    ctx.save(); ctx.translate(x, gy); ctx.scale(p.face || -1, 1);   // facing the arriving players unless told otherwise
     ctx.drawImage(im, f * fw, 0, fw, im.naturalHeight, -16, -48, 32, 48);
     ctx.restore();
   }
@@ -1590,7 +1729,6 @@ function leaveEditor() {
   cv.classList.remove('editing');
   mapRows = grid.map(r => r.join(''));
   // no answer chosen yet: go back to the operator menu instead of a test run
-  if (!reveal) { toTitle(); state = 'operator'; opMsg = 'Choose 1 or 2 before test-playing'; return; }
   state = 'play';
   const cx = cam.x;
   buildWorld();
@@ -1641,12 +1779,13 @@ function downloadLevel() {
 
 // ================================================================= DRAWING
 function drawSky() {
+  const wi = winterAmt();
   const g = ctx.createLinearGradient(0, 0, 0, VH);
-  g.addColorStop(0, P.skyTop); g.addColorStop(1, P.skyBottom);
+  g.addColorStop(0, wcol('skyTop', [146, 168, 206], wi * 0.7)); g.addColorStop(1, wcol('skyBottom', [224, 231, 241], wi * 0.8));
   ctx.fillStyle = g; ctx.fillRect(0, 0, VW, VH);
   const groundY = GH * T - cam.y - 3 * T;
-  // far hills
-  ctx.fillStyle = P.hillFar;
+  // far hills (snowy in Rönninge)
+  ctx.fillStyle = wcol('hillFar', [206, 218, 232], wi * 0.9);
   ctx.beginPath(); ctx.moveTo(0, VH);
   for (let x = 0; x <= VW; x += 8) { const wx = x + cam.x * 0.2; ctx.lineTo(x, groundY - 70 - Math.sin(wx / 140) * 40 - Math.sin(wx / 53) * 12); }
   ctx.lineTo(VW, VH); ctx.fill();
@@ -1657,12 +1796,33 @@ function drawSky() {
     drawCloud(x, y, 0.8 + hash(base, 3) * 0.6);
   }
   drawBackdrop(groundY);   // Stockholm skyline / Rönninge woods
-  // near hills with bushes
-  ctx.fillStyle = P.hillNear;
+  // near hills with bushes (snowy in Rönninge)
+  ctx.fillStyle = wcol('hillNear', [234, 240, 247], wi * 0.92);
   ctx.beginPath(); ctx.moveTo(0, VH);
   for (let x = 0; x <= VW; x += 8) { const wx = x + cam.x * 0.5; ctx.lineTo(x, groundY - 10 - Math.max(0, Math.sin(wx / 110)) * 55); }
   ctx.lineTo(VW, VH); ctx.fill();
   for (const p of props) if (p.type === 'lake') drawLake(p, groundY);
+}
+// ---- winter in Rönninge: snow on the ground, roofs and trees, and snow falling
+const SNOW_X = 166 * T;
+function winterAmt() { return (nursery && nursery.active) || (living && living.active) ? 0 : clamp((cam.x + VW / 2 - (SNOW_X - 6 * T)) / (10 * T), 0, 1); }
+function wcol(key, to, t) { const a = PAL.N[key]; return t <= 0 ? P[key] : rgbStr(lerp(a[0], to[0], t), lerp(a[1], to[1], t), lerp(a[2], to[2], t)); }
+function snowCap(x, y, w, h = 5) {      // a soft lump of snow lying on top of something
+  ctx.fillStyle = '#f6f9fc'; ctx.beginPath(); ctx.moveTo(x - 1, y + 1);
+  for (let i = 0; i <= w; i += 4) ctx.lineTo(x + i, y - h * (0.6 + 0.4 * Math.sin(i * 0.7 + x)));
+  ctx.lineTo(x + w + 1, y + 1); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(170,190,215,0.5)'; ctx.fillRect(x, y, w, 1.5);
+}
+function drawSnowfall() {
+  const w = winterAmt(); if (w <= 0) return;
+  ctx.fillStyle = '#ffffff';
+  for (let i = 0; i < 90; i++) {
+    const sp = 22 + hash(i, 4) * 30, r = hash(i, 7) > 0.7 ? 3 : 2;
+    const x = ((hash(i, 1) * (VW + 40) + Math.sin(time * 0.8 + i) * 14 - cam.x * (0.3 + hash(i, 9) * 0.4)) % (VW + 40) + VW + 40) % (VW + 40) - 20;
+    const y = (hash(i, 2) * VH + time * sp) % VH;
+    ctx.globalAlpha = w * (0.55 + hash(i, 5) * 0.45); ctx.fillRect(x, y, r, r);
+  }
+  ctx.globalAlpha = 1;
 }
 // The lake by Liljeholmen: open water behind the houses, the far shore with
 // its buildings, a couple of boats.
@@ -1712,7 +1872,12 @@ function drawTile(c, x, y, tx, ty) {
       if (hash(tx, ty) > 0.4) ctx.fillRect(x + 6 + hash(tx, ty + 9) * 14, y + 10 + hash(tx + 3, ty) * 12, 6, 4);
       ctx.fillStyle = P.groundDark;
       if (hash(tx + 7, ty) > 0.5) ctx.fillRect(x + 18, y + 6 + hash(tx, ty + 2) * 14, 4, 4);
-      if (tile(tx, ty - 1) !== '#') {
+      if (tile(tx, ty - 1) !== '#' && tx * T >= SNOW_X) {      // winter: a layer of snow
+        ctx.fillStyle = '#f4f8fc'; ctx.fillRect(x, y, T, 9);
+        ctx.fillStyle = '#d6e2ef'; ctx.fillRect(x, y + 9, T, 2);
+        for (let i = 0; i < 4; i++) ctx.fillRect(x + i * 8 + 2, y + 9, 5, 2 + ((tx + i) % 2) * 3);
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(x + (tx * 7) % 20, y + 2, 6, 2);
+      } else if (tile(tx, ty - 1) !== '#') {
         ctx.fillStyle = P.grass; ctx.fillRect(x, y, T, 9);
         ctx.fillStyle = P.grassDark; ctx.fillRect(x, y + 9, T, 3);
         for (let i = 0; i < 4; i++) ctx.fillRect(x + i * 8 + 2, y + 9, 4, 3 + ((tx + i) % 2) * 3);
@@ -1740,6 +1905,7 @@ function drawTile(c, x, y, tx, ty) {
       ctx.fillStyle = P.stoneDark; ctx.fillRect(x, y, T, T);
       ctx.fillStyle = P.stone; ctx.fillRect(x, y, T - 3, T - 3);
       ctx.fillStyle = 'rgba(255,255,255,0.35)'; ctx.fillRect(x, y, T - 3, 3); ctx.fillRect(x, y, 3, T - 3);
+      if (tx * T >= SNOW_X && tile(tx, ty - 1) !== 'S') snowCap(x, y + 2, T, 4);
       break;
     }
     case 'W': {
@@ -1879,7 +2045,7 @@ function drawPlayer(p) {
   let f = 0;
   if (!p.ground) f = 4;
   else if (Math.abs(p.vx) > 15) f = [1, 2, 3, 2][Math.floor(p.anim) % 4];
-  else if (revealT > 0.5) f = Math.floor(time * 3) % 2 ? 5 : 0;
+  else if (revealT > 0.5 || (living && living.cake)) f = Math.floor(time * 3 + p.i) % 2 ? 5 : 0;
   const dw = 32, dh = 48;
   const sqz = p.landSquash > 0 ? p.landSquash / 0.12 : 0;
   const w = dw * (1 + sqz * 0.15), h = dh * (1 - sqz * 0.12);
@@ -1977,7 +2143,7 @@ function smallText(txt, x, y, size = 14, col = '#fff', align = 'left') {
   ctx.fillStyle = col; ctx.fillText(txt, x, y); ctx.textAlign = 'left';
 }
 function drawHUD() {
-  if (state !== 'play') return;
+  if (state !== 'play' || (living && living.active)) return;
   drawCoin(14, 10, time * 2);
   smallText('× ' + score, 38, 30, 20);
   if (playT < 9) {
@@ -2035,9 +2201,7 @@ function drawTitle() {
   const bob = Math.sin(time * 2) * 4;
   bigText(C.title, VW / 2, 130 + bob, 56, '#fff', P.textShadow);
   smallText(C.subtitle, VW / 2, 170, 18, '#fff', 'center');
-  if (reveal) {
-    if (Math.floor(time * 2) % 2) bigText('PRESS JUMP TO START', VW / 2, 260, 24, '#ffe14a', '#5a3a00');
-  } else smallText('Setup needed – hold O', VW - 12, VH - 12, 12, 'rgba(255,255,255,0.7)', 'right');
+  if (Math.floor(time * 2) % 2) bigText('PRESS JUMP TO START', VW / 2, 260, 24, '#ffe14a', '#5a3a00');
   smallText(`${NAMES[0]}: A/D + W      ${NAMES[1]}: ←/→ + ↑      Controllers: press any button to join`, VW / 2, 300, 14, '#fff', 'center');
   smallText('F = fullscreen', 12, VH - 12, 11, 'rgba(255,255,255,0.6)');
 }
@@ -2102,6 +2266,14 @@ function drawEditorUI() {
 }
 
 function draw() {
+  drawFrame();
+  if (living && living.active && state === 'play') {      // keep a copy of this frame: it is what the TV shows next
+    if (!lastFrame) lastFrame = document.createElement('canvas');
+    if (lastFrame.width !== VW) { lastFrame.width = VW; lastFrame.height = VH; }
+    const lc = lastFrame.getContext('2d'); if (lc && lc.drawImage) lc.drawImage(cv, 0, 0);
+  }
+}
+function drawFrame() {
   if (state === 'sail' && sail) { drawSail(); drawCaption(); drawFade(); return; }
   const s = shake * 14;
   ctx.save(); if (s) ctx.translate(rnd(-s, s), rnd(-s, s));
@@ -2115,6 +2287,8 @@ function draw() {
     for (const e of enemies) drawEnemy(e);
     for (const p of players) drawPlayer(p);
     drawRollers();
+    drawSnowfall();
+    drawLivingFront();
     drawParticles();
     drawPops();
     drawNurseryHud();
@@ -2148,7 +2322,7 @@ window.__G = {
   get state() { return state; }, get players() { return players; }, get crate() { return crate; }, get cam() { return cam; },
   get revealT() { return revealT; }, setReveal, start: startGame, step: n => { for (let i = 0; i < n; i++) update(STEP); draw(); },
   crateHit: i => crateHit(players[i]), keys, tile, solid,
-  get sail() { return sail; }, ASSIST_AFTER, get sailed() { return sailed; }, get worn() { return worn; }, get nursery() { return nursery; }, get props() { return props; }, gateOpen, keepTogether, get fade() { return fade; },
+  get sail() { return sail; }, ASSIST_AFTER, get sailed() { return sailed; }, get worn() { return worn; }, get nursery() { return nursery; }, get living() { return living; }, get props() { return props; }, gateOpen, keepTogether, get fade() { return fade; },
   get caption() { return capCur; }, GATES, GOAL, SEA, ISLES, windAt, angDiff, board: () => board, arrive: () => arrive, groundTop, get score() { return score; }, get palT() { return palT; },
 };
 })();

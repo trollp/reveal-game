@@ -1,5 +1,5 @@
-THE BIG REVEAL – 2-player co-op platformer (placeholder version)
-=================================================================
+BOTOND & NIKA – 2-player co-op platformer for the reveal party
+==============================================================
 
 HOW TO RUN (Windows)
   1. Unzip the folder anywhere.
@@ -7,23 +7,26 @@ HOW TO RUN (Windows)
   3. Press F for fullscreen.
   No internet needed.
 
+THE GAME DOES NOT REVEAL ANYTHING
+  The reveal happens with the real cake. The game ends in Botond and Nika's
+  living room – where everyone will be standing while they play – with all
+  the friends gathered in front of the TV. Johan pulls a cake out of thin
+  air, "Time to cut the cake!" appears, and the picture stays on screen.
+  That is the moment the real Johan brings in the real cake.
+
 BEFORE GUESTS ARRIVE
-  - On the title screen HOLD O for 2 seconds -> operator menu.
-    (A quick tap does nothing, so guests can't open it by accident.)
-  - Press 1 (A = pink) or 2 (B = blue). Press P to preview the colours.
-    The choice is saved in this browser, so it survives a reload or a
-    crash. Press C in the operator menu to clear it after the party.
-  - Press a button on controller 1, then controller 2 – check they show as
-    Player 1 / Player 2 and the live input test reacts.
-  - Press Esc. The title screen now shows "PRESS JUMP TO START" and nothing
-    reveals which option was chosen.
-  - Until a choice is made the game cannot start and the crate cannot open.
+  - Nothing to set up: press jump on the title screen and play.
+  - Optional controller check: on the title screen HOLD O for 2 seconds ->
+    operator menu. Press a button on controller 1, then controller 2 –
+    check they show as Player 1 / Player 2 and the live input test reacts.
+    Esc goes back. (The old pink/blue reveal options are still in that menu
+    but nothing in the game uses them any more.)
 
 CONTROLS
   Player 1: A / D move, W or Space jump
   Player 2: Left / Right move, Up or Enter jump
   Controllers: stick or d-pad to move, any face button to jump
-  Esc = back to title (resets the level, keeps the reveal choice)
+  Esc = back to title (resets the level)
 
 THE GAME – Botond & Nika's story, about 3–5 minutes
   Teamwork puzzles: the two players can never be more than a screen apart,
@@ -61,12 +64,18 @@ THE GAME – Botond & Nika's story, about 3–5 minutes
      ready: first tear off the old wallpaper, then paint the walls (sage
      green, it gives nothing away). Walking and jumping in front of the
      wall does the work; the top of the wall needs one of you standing on
-     the other's head. Then out into the back garden, where the crate waits.
-     BOTH players jump into it: 3-2-1, the reveal, and a hug.
+     the other's head. It is winter in Rönninge: snow on the ground, the
+     house and the trees.
+  6. "And today…": the living room. Botond and Nika stand in front of the
+     big TV with their controllers – the TV shows this very game – with
+     Bálint, Peti, Johan and other friends around. Johan pulls a cake out
+     of thin air, everyone cheers: "Time to cut the cake!" and "We can't
+     wait to meet you, littlevän!". The game stays on this picture; Esc
+     returns to the title.
   - Nobody can die. Enemies just bounce you. Falling = instant respawn.
 
 FILES YOU CAN EDIT (Notepad is fine)
-  config.js   – reveal texts, colours, music, crate rule
+  config.js   – title and final texts (endText), colours, music
   level.js    – the level map (or press F2 in the operator menu for the
                 editor; Ctrl+S in the editor downloads a new level.js)
   assets/player1.png, assets/player2.png – the characters
