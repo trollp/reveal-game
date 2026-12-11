@@ -73,6 +73,21 @@ const CHARACTERS = {
     top: '#7d8188', topShade: '#63666c', topTrim: '#b9bcc2',
     legs: '#3e5d86', legsShade: '#2f4868', shoes: '#ececec',
   },
+  // two nurses at Södertälje hospital, in teal scrubs
+  npc_nurse1: {
+    tall: false, hairStyle: 'long', smile: 'closed',
+    hair: '#5a3a26', hairShade: '#402818', hairHi: '#7a5238', brow: '#4a3020',
+    skin: '#f0cdb2', skinShade: '#dbac8e',
+    top: '#4f9e96', topShade: '#3d807a',
+    legs: '#4f9e96', legsShade: '#3d807a', shoes: '#f2f2f2',
+  },
+  npc_nurse2: {
+    tall: true, hairStyle: 'swept', glasses: true,
+    hair: '#2a2420', hairShade: '#1a1512', hairHi: '#463c34', brow: '#2a2420',
+    skin: '#c99a76', skinShade: '#ad7f5c',
+    top: '#4f9e96', topShade: '#3d807a',
+    legs: '#4f9e96', legsShade: '#3d807a', shoes: '#f2f2f2',
+  },
   npc_friend3: {
     tall: false, hairStyle: 'long', freckles: '#d09a74',
     hair: '#e6cf8f', hairShade: '#c9b06e', hairHi: '#f4e3b0', brow: '#bfa262',

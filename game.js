@@ -309,7 +309,12 @@ function respawn(p, x, y) {
 // During the finale the game walks the characters: either side of the crate
 // for the countdown, then together for a hug. Returns a target centre x or null.
 function cutsceneTarget(p) {
-  if (hospEnd) return hospEnd.x + (p.i === 0 ? -7 : 7);
+  if (hospEnd) {
+    const h = hospEnd;
+    if (h.phase === 'in') return HOSP_DOORS_X + (p.i === 0 ? -8 : 8);
+    if (h.phase === 'inside') return p.x + p.w / 2;
+    return HOSP_DOORS_X - 150 + (p.i === 0 ? -14 : 14);
+  }
   if (!crate || !(crate.state === 'drumroll' || (revealT >= 0 && revealT < HUG_END))) return null;
   const cx = crate.x + crate.w / 2, side = p.i === crate.leftIdx ? -1 : 1;
   return cx + side * (revealT >= HUG_AT ? 7 : 34);
@@ -323,7 +328,7 @@ function updatePlayer(p, dt) {
     const d = target - (p.x + p.w / 2);
     if (Math.abs(d) > 5) dir = Math.sign(d);
     else { p.vx = 0; p.x += d * 0.15; p.face = p.i === (hospEnd ? 0 : crate.leftIdx) ? 1 : -1; }   // ease onto the mark
-    p.hugging = (hospEnd ? hospEnd.t > 1.4 : revealT >= HUG_AT) && Math.abs(d) <= 5;
+    p.hugging = !hospEnd && revealT >= HUG_AT && Math.abs(d) <= 5;
   } else p.hugging = false;
   const MAX = 210, ACC = p.ground ? 1900 : 1300, FR = 2100;
   if (dir) { p.vx += dir * ACC * dt; p.face = dir; if (Math.sign(p.vx) !== dir) p.vx += dir * FR * dt * 0.6; }
@@ -696,7 +701,7 @@ function update(dt) {
 const PROPS_SRC = window.PROPS || [];
 let props = [], captions = [], capQueue = [], capCur = null;
 let sailed = false, board = null, arrive = null, fade = null;
-let drove = false, inHosp = false, car = null, level2 = false, hospEnd = null, l2Hold = 0;          // the drive to the hospital, the hospital corridor
+let drove = false, inHosp = false, car = null, level2 = false, hospEnd = null, l2Hold = 0, nurses = null;          // the drive to the hospital, the hospital corridor
 const HOSP_ROOM = { col: 296, x0: 296 * T };              // the corridor: columns 296.. of the level
 let worn = {}, pops = [];
 // ---- the nursery mini-game: tear off the old wallpaper, then paint the walls
@@ -729,7 +734,7 @@ function freshNursery() {
   return { active: false, done: false, phase: 'tear', cells, total, left: total, t: 0, sndT: 0 };
 }   // what each player picked up (PhD cap, work badge), floating texts
 const npcImgs = {};
-for (const n of ['balint', 'peti', 'johan', 'friend1', 'friend2', 'friend3']) { const im = new Image(); im.src = `assets/npc_${n}.png`; npcImgs[`assets/npc_${n}.png`] = im; }   // load everyone up front
+for (const n of ['balint', 'peti', 'johan', 'friend1', 'friend2', 'friend3', 'nurse1', 'nurse2']) { const im = new Image(); im.src = `assets/npc_${n}.png`; npcImgs[`assets/npc_${n}.png`] = im; }   // load everyone up front
 function groundTop(tx) {
   for (let ty = 0; ty < GH; ty++) { const c = tile(tx, ty); if (solid(c) && c !== 'c') return ty * T; }
   return GH * T;
@@ -750,7 +755,7 @@ function buildStory() {
     props.push(p);
   }
 }
-function resetStory() { nursery = freshNursery(); living = freshLiving(); worn = {}; pops = []; sailed = false; drove = false; inHosp = false; level2 = false; hospEnd = null; l2Hold = 0; fade = null; sail = null; drive = null; capQueue = []; capCur = null; resetGates(); }
+function resetStory() { nursery = freshNursery(); living = freshLiving(); worn = {}; pops = []; sailed = false; drove = false; inHosp = false; level2 = false; hospEnd = null; l2Hold = 0; nurses = null; fade = null; sail = null; drive = null; capQueue = []; capCur = null; resetGates(); }
 
 // ---- captions: a banner near the top, one at a time
 function showCard(text, sub, dur = 4.5) { capQueue = []; capCur = { text, sub, t: 0, dur }; }
@@ -1139,7 +1144,7 @@ function drawProps() {               // world layer, before the tiles
       case 'university': drawUniversity(x, gy); break;
       case 'nursery': drawNursery(); break;
       case 'living': drawLiving(); break;
-      case 'corridor': drawCorridor(); break;
+      case 'corridor': drawCorridor(); drawNurses(); break;
       case 'car': drawCarSide(x, gy); break;
       case 'office': drawOffice(x, gy); break;
       case 'stage': drawStage(x, gy); break;
@@ -1320,7 +1325,17 @@ function drawCorridor() {
   // double doors to the delivery ward, with a hanging sign
   const dx = ox + W - 112;
   ctx.fillStyle = '#b9c6c4'; ctx.fillRect(dx - 6, fy - 168, 112, 168);
-  for (const k of [0, 1]) { ctx.fillStyle = '#e9eef0'; ctx.fillRect(dx + k * 51, fy - 162, 49, 162); ctx.fillStyle = '#a9cbe0'; ctx.fillRect(dx + k * 51 + 14, fy - 140, 22, 46); }
+  const od = hospEnd ? clamp(hospEnd.door, 0, 1) : 0, op = od * od * (3 - 2 * od);
+  if (op > 0) {                                                                          // the room behind: warm light
+    ctx.fillStyle = '#f3e6cf'; ctx.fillRect(dx, fy - 162, 100, 162);
+    ctx.fillStyle = 'rgba(255,240,200,0.6)'; ctx.fillRect(dx + 20, fy - 162, 60, 8);
+  }
+  for (const k of [0, 1]) {
+    const lx = dx + k * 51 + (k ? 1 : -1) * op * 40;
+    ctx.save(); ctx.beginPath(); ctx.rect(dx - 40, fy - 162, 180, 162); ctx.clip();
+    ctx.fillStyle = '#e9eef0'; ctx.fillRect(lx, fy - 162, 49, 162); ctx.fillStyle = '#a9cbe0'; ctx.fillRect(lx + 14, fy - 140, 22, 46);
+    ctx.restore();
+  }
   ctx.strokeStyle = '#8a8f96'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(dx + 20, oy); ctx.lineTo(dx + 20, oy + 22); ctx.moveTo(dx + 80, oy); ctx.lineTo(dx + 80, oy + 22); ctx.stroke();
   ctx.fillStyle = '#2c4a6e'; ctx.fillRect(dx - 10, oy + 22, 120, 26);
   ctx.fillStyle = '#ffffff'; ctx.font = 'bold 13px "Segoe UI", sans-serif'; ctx.textAlign = 'center'; ctx.fillText('FÖRLOSSNING  →', dx + 50, oy + 40); ctx.textAlign = 'left';
@@ -2478,28 +2493,94 @@ function enterHospital() {
   drive = null; drove = true; inHosp = true; state = 'play'; playT = 7;
   placePlayers(HOSP_ROOM.x0 + 3 * T, 14);
   updateCamera(0, true);
+  nurses = [
+    { sprite: 'assets/npc_nurse1.png', x: HOSP_DOORS_X - 78, home: HOSP_DOORS_X - 78, face: -1, a: 1, walk: false },
+    { sprite: 'assets/npc_nurse2.png', x: HOSP_DOORS_X + 34, home: HOSP_DOORS_X + 34, face: -1, a: 1, walk: false },
+  ];
   showCard('The maternity ward', 'Down the corridor, through the doors', 5);
 }
+function babyCry() {                  // three little "waaah"s
+  for (let k = 0; k < 3; k++) {
+    const d = k * 0.8, f = 560 + k * 30;
+    tone(f, 0.6, 'sawtooth', 0.03, f - 120, d); tone(f * 2, 0.55, 'triangle', 0.018, f * 2 - 220, d + 0.02);
+  }
+}
 const HOSP_DOORS_X = (HOSP_ROOM.col + 2) * T + 22 * T - 62;      // middle of the FÖRLOSSNING doors
-// The end of level 2: both reach the delivery ward doors, hold each other, and the words come
+// The end of level 2: the nurses take them in through the delivery ward doors, a baby cries,
+// and they come out again holding littlevän.
 function updateHospEnd(dt) {
   if (!inHosp || fade) return;
   if (!hospEnd) {
     const lead = Math.max(...players.map(p => p.x + p.w / 2));
-    if (lead >= HOSP_DOORS_X - 150) { hospEnd = { t: 0, x: HOSP_DOORS_X - 30 }; capCur = null; capQueue = []; }
+    if (lead >= HOSP_DOORS_X - 260) { hospEnd = { t: 0, phase: 'in', door: 0, alpha: 1, born: false, cried: false }; capCur = null; capQueue = []; SFX.lamp(); }
     return;
   }
-  const h = hospEnd, prev = h.t; h.t += dt;
-  if (prev < 1.6 && h.t >= 1.6) { SFX.lullaby(); }
-  if (h.t > 1.6) { heartT -= dt; if (heartT <= 0) { spawnHeart(); heartT = 0.6; } }
-  if (h.t > 3 && Math.random() < dt * 30) {          // gold, cream and green: nothing that hints at anything
-    const cols = ['#ffd95a', '#fff3c4', '#9ed49a', '#ffffff', '#f2b05a'];
-    particles.push({ x: cam.x + rnd(0, VW), y: 6 * T - 4, vx: rnd(-30, 30), vy: rnd(20, 60), g: 60, life: 4, size: rnd(3, 5), spark: cols[Math.floor(rnd(0, cols.length))], rot: 0, vr: 0 });
+  const h = hospEnd; h.t += dt;
+  const at = () => players.every(p => Math.abs(cutsceneTarget(p) - (p.x + p.w / 2)) <= 6);
+  const doorTo = v => { h.door += clamp(v - h.door, -dt * 1.6, dt * 1.6); };
+  if (h.phase === 'in') {
+    doorTo(1);
+    nurses[0].face = 1; nurses[1].face = -1;
+    if (at()) { h.phase = 'inside'; h.t0 = h.t; }
+  } else if (h.phase === 'inside') {
+    const u = h.t - h.t0;
+    h.alpha = clamp(1 - u / 0.5, 0, 1);
+    for (const n of nurses) {                      // the nurses follow them in
+      if (u < 0.4) continue;
+      n.walk = Math.abs(n.x - HOSP_DOORS_X) > 4;
+      if (n.walk) { n.face = n.x < HOSP_DOORS_X ? 1 : -1; n.x += n.face * Math.min(80 * dt, Math.abs(HOSP_DOORS_X - n.x)); }
+      else n.a = Math.max(0, n.a - dt * 2);
+    }
+    if (nurses.every(n => n.a <= 0)) doorTo(0);
+    if (u > 4.2 && !h.cried) { h.cried = true; babyCry(); pops.push({ x: HOSP_DOORS_X - 10, y: 14 * T - 120, text: 'Waaah!', t: 0 }); }
+    if (u > 5.2 && !h.cried2) { h.cried2 = true; pops.push({ x: HOSP_DOORS_X + 20, y: 14 * T - 100, text: 'Waaah!', t: 0 }); }
+    if (u > 8) { h.phase = 'out'; h.t1 = h.t; h.born = true; for (const p of players) p.face = -1; }
+  } else {
+    const u = h.t - h.t1;
+    doorTo(u < 4 ? 1 : 0);
+    h.alpha = clamp(u / 0.5, 0, 1);
+    for (const n of nurses) {                      // and come back out to see them off
+      if (u < 1.2) continue;
+      n.a = Math.min(1, n.a + dt * 2);
+      n.walk = Math.abs(n.x - n.home) > 4;
+      if (n.walk) { n.face = Math.sign(n.home - n.x); n.x += n.face * Math.min(70 * dt, Math.abs(n.home - n.x)); } else n.face = -1;
+    }
+    if (!h.arrT && at()) { h.arrT = h.t; SFX.lullaby(); }
+    if (h.arrT) {
+      heartT -= dt; if (heartT <= 0) { spawnHeart(); heartT = 0.6; }
+      if (Math.random() < dt * 30) {               // gold, cream and green: nothing that hints at anything
+        const cols = ['#ffd95a', '#fff3c4', '#9ed49a', '#ffffff', '#f2b05a'];
+        particles.push({ x: cam.x + rnd(0, VW), y: 6 * T - 4, vx: rnd(-30, 30), vy: rnd(20, 60), g: 60, life: 4, size: rnd(3, 5), spark: cols[Math.floor(rnd(0, cols.length))], rot: 0, vr: 0 });
+      }
+    }
   }
 }
+function drawNurses() {
+  if (!inHosp || !nurses) return;
+  const gy = 14 * T - cam.y;
+  for (const n of nurses) {
+    if (n.a <= 0) continue;
+    ctx.globalAlpha = n.a;
+    drawNpc(n.x - cam.x, gy, n, n.walk ? 1 + Math.floor(time * 8) % 3 : 0);
+    ctx.globalAlpha = 1;
+  }
+}
+function drawBelly() {                // in sprite space, facing right, feet at 0
+  ctx.fillStyle = '#2d3756'; ctx.beginPath(); ctx.ellipse(3, -19, 5.5, 5.5, 0, -Math.PI / 2, Math.PI / 2); ctx.lineTo(0, -14); ctx.lineTo(0, -24); ctx.fill();
+  ctx.fillStyle = '#20283f'; ctx.fillRect(1, -14.5, 6, 1);
+  ctx.fillStyle = 'rgba(255,255,255,0.14)'; ctx.fillRect(5, -22, 2, 2);
+}
+function drawBaby() {                 // littlevän, in a cream blanket, in Nika's arms
+  ctx.fillStyle = '#fff3c4'; ctx.beginPath(); ctx.ellipse(4, -22, 9, 5, -0.15, 0, 7); ctx.fill();
+  ctx.fillStyle = '#e8d9a4'; ctx.fillRect(-2, -21, 10, 1.5);
+  ctx.fillStyle = '#fff3c4'; ctx.beginPath(); ctx.arc(11, -25, 4.6, 0, 7); ctx.fill();
+  ctx.fillStyle = '#f7d9c4'; ctx.beginPath(); ctx.arc(11.6, -24.6, 3.2, 0, 7); ctx.fill();
+  ctx.fillStyle = '#5a4030'; ctx.fillRect(11, -25, 1, 1); ctx.fillRect(13, -25, 1, 1);
+  ctx.fillStyle = '#f7d9c4'; ctx.fillRect(2, -24, 4, 3);       // her hand holding the bundle
+}
 function drawHospEnd() {
-  const h = hospEnd; if (!h || h.t < 3) return;
-  const a = clamp((h.t - 3) / 0.8, 0, 1), s = 0.85 + 0.15 * easeOutBack(a);
+  const h = hospEnd; if (!h || !h.arrT || h.t < h.arrT + 2) return;
+  const a = clamp((h.t - h.arrT - 2) / 0.8, 0, 1), s = 0.85 + 0.15 * easeOutBack(a);
   ctx.globalAlpha = a; ctx.save(); ctx.translate(VW / 2, 70); ctx.scale(s, s);
   bigText('See you very soon,', 0, 0, 40, '#ffffff', '#2c4a6e');
   bigText('littlevän!', 0, 48, 40, '#ffffff', '#2c4a6e'); ctx.restore();
@@ -3283,7 +3364,9 @@ function drawPlayer(p) {
   const w = dw * (1 + sqz * 0.15), h = dh * (1 - sqz * 0.12);
   const x = Math.round(p.x + p.w / 2 - cam.x), y = Math.round(p.y + p.h - cam.y);
   // shadow marker for player number at the start
-  ctx.save(); ctx.translate(x, y); if (p.face < 0) ctx.scale(-1, 1);
+  const ha = inHosp && hospEnd ? hospEnd.alpha : 1;
+  if (ha <= 0) return;
+  ctx.save(); ctx.globalAlpha = ha; ctx.translate(x, y); if (p.face < 0) ctx.scale(-1, 1);
   if (S.ok && p.hugging && S.hug) {
     ctx.drawImage(S.hug, -w / 2, -h, w, h);
   } else if (S.ok) {
@@ -3306,8 +3389,9 @@ function drawPlayer(p) {
     const bob = p.hugging ? 0 : (f === 2 || f === 4 ? -1 : 0), k = h / 48;
     if (worn.cap === p.i) drawCap(1 + (p.hugging ? 1 : 0), (-48 + 6 + bob) * k, 1);
     if (worn.badge === p.i && !p.hugging) drawBadge(-1, (-48 + 30 + bob) * k, 1);
+    if (p.i === 1 && inHosp) { ctx.save(); ctx.translate(0, bob * k); if (hospEnd && hospEnd.born) drawBaby(); else drawBelly(); ctx.restore(); }
   }
-  ctx.restore();
+  ctx.restore(); ctx.globalAlpha = 1;
   if (state === 'play' && (playT < 7 || p.blink > 0)) {
     ctx.fillStyle = p.i ? '#b48cff' : '#ffb340';
     ctx.beginPath(); ctx.moveTo(x - 7, y - 62); ctx.lineTo(x + 7, y - 62); ctx.lineTo(x, y - 54); ctx.fill();
@@ -3555,7 +3639,7 @@ window.__G = {
   get revealT() { return revealT; }, setReveal, start: startGame, step: n => { for (let i = 0; i < n; i++) update(STEP); draw(); },
   crateHit: i => crateHit(players[i]), keys, tile, solid,
   get sail() { return sail; }, ASSIST_AFTER, get sailed() { return sailed; }, get worn() { return worn; }, get nursery() { return nursery; }, get living() { return living; }, get props() { return props; }, gateOpen, keepTogether, get fade() { return fade; },
-  get drive() { return drive; }, get RT() { return RT; }, startDrive, roadAt, testJump, get inHosp() { return inHosp; }, jumpTo, get hospEnd() { return hospEnd; }, get drove() { return drove; }, inp, LOT, DRIVE_TIME, angDiff2: angDiff,
+  get drive() { return drive; }, get RT() { return RT; }, startDrive, roadAt, testJump, get inHosp() { return inHosp; }, jumpTo, get nurses() { return nurses; }, get hospEnd() { return hospEnd; }, get drove() { return drove; }, inp, LOT, DRIVE_TIME, angDiff2: angDiff,
   get caption() { return capCur; }, GATES, GOAL, SEA, ISLES, windAt, angDiff, board: () => board, arrive: () => arrive, groundTop, get score() { return score; }, get palT() { return palT; },
 };
 })();

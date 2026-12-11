@@ -277,13 +277,21 @@ ok(G.state === 'play' && G.inHosp, 'cut to the hospital corridor');
 ok(G.players.every(p => p.x > 296 * T && p.x < 322 * T), 'both are in the corridor');
 ok(G.caption && /maternity ward/.test(G.caption.text), 'caption: the maternity ward');
 runRight(304 * T, 10); runRight(318 * T, 10);
-ok(!!G.hospEnd, 'they reach the delivery ward doors');
-G.step(120 * 2.5);
-{ const [a, b] = G.players, gap = (b.x + b.w / 2) - (a.x + a.w / 2);
-  ok(Math.abs(Math.abs(gap) - 14) < 3, `they walk together for the hug (gap ${gap.toFixed(0)}px)`);
-  ok(a.hugging && b.hugging, 'and hug'); }
-G.step(120 * 3);
-ok(G.hospEnd.t > 4 && G.revealT < 0, '"See you very soon, littlevän!", and still nothing revealed');
+ok(!!G.hospEnd, 'near the delivery ward doors the scene takes over');
+ok(G.nurses && G.nurses.length === 2, 'two nurses wait at the doors');
+{ const H = G.hospEnd;
+  for (let t = 0; t < 120 * 10 && H.phase === 'in'; t++) step(1);
+  ok(H.phase === 'inside', 'Botond and Nika walk in through the doors');
+  step(120 * 2);
+  ok(H.alpha === 0 && G.nurses.every(n => n.a === 0), 'the nurses follow them in');
+  for (let t = 0; t < 120 * 6 && !H.cried; t++) step(1);
+  ok(H.cried, 'a few seconds later: a baby cries');
+  for (let t = 0; t < 120 * 6 && H.phase !== 'out'; t++) step(1);
+  ok(H.phase === 'out' && H.born, 'they come out holding the baby');
+  for (let t = 0; t < 120 * 10 && !H.arrT; t++) step(1);
+  ok(!!H.arrT && H.alpha === 1, 'and stop in the corridor');
+  step(120 * 3.5);
+  ok(G.revealT < 0, '"See you very soon, littlevän!", and still nothing revealed'); }
 G.step(120 * 20);
 ok(G.state === 'play' && G.inHosp && G.hospEnd, 'the end of level 2 stays on screen');
 

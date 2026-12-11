@@ -104,8 +104,11 @@ THE GAME – Botond & Nika's story, about 3–5 minutes
      Coins on the road +1; driving through a red light −2. The timer starts
      at 1:30 (orange under a minute, red under 45 s); after that the car
      helps you along. Park straight in a free bay near the entrance.
-  9. The maternity corridor: walk to the FÖRLOSSNING doors. They hold each
-     other and "See you very soon, littlevän!" stays on screen.
+  9. The maternity corridor (Nika with a big belly): two nurses wait at
+     the FÖRLOSSNING doors. Botond and Nika walk in, the nurses follow,
+     the doors close… a baby cries. They come out holding littlevän
+     (cream blanket – nothing gives anything away) and "See you very soon,
+     littlevän!" stays on screen.
   - Nobody can die. Enemies just bounce you. Falling = instant respawn.
 
 FILES YOU CAN EDIT (Notepad is fine)
