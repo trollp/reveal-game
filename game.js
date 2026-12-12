@@ -3142,13 +3142,16 @@ function drawThing(kind, x, y, k = 1) {
   } else if (kind === 'cream') {
     ctx.fillStyle = '#fff3c4'; ctx.beginPath(); ctx.moveTo(-10, -4); ctx.lineTo(6, -8); ctx.lineTo(6, 0); ctx.lineTo(-10, -1); ctx.fill();
     ctx.fillStyle = '#f2b05a'; ctx.fillRect(6, -7, 5, 6);
+  } else if (kind === 'vest') {
+    ctx.fillStyle = '#cfe8d8'; ctx.beginPath(); ctx.moveTo(-6, -14); ctx.lineTo(-12, -10); ctx.lineTo(-9, -6); ctx.lineTo(-6, -8); ctx.lineTo(-6, 0); ctx.lineTo(6, 0); ctx.lineTo(6, -8); ctx.lineTo(9, -6); ctx.lineTo(12, -10); ctx.lineTo(6, -14); ctx.lineTo(2, -12); ctx.lineTo(-2, -12); ctx.fill();
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(-1, -10, 2, 2); ctx.fillRect(-1, -6, 2, 2);
   } else if (kind === 'nappy') {
     ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(-11, -12); ctx.lineTo(11, -12); ctx.lineTo(6, 0); ctx.lineTo(-6, 0); ctx.fill();
     ctx.fillStyle = '#ffd95a'; ctx.fillRect(-12, -12, 4, 3); ctx.fillRect(8, -12, 4, 3);
   }
   ctx.restore();
 }
-const THING_NAME = { dummy: 'the dummy', bottle: 'the bottle', mobile: 'the mobile', wipes: 'wipes', cream: 'cream', nappy: 'a nappy' };
+const THING_NAME = { dummy: 'the dummy', bottle: 'the bottle', mobile: 'the mobile', wipes: 'wipes', cream: 'cream', nappy: 'a nappy', vest: 'a clean vest' };
 function updateScene(dt) {
   const sc = scene;
   for (const q of sc.pops) q.t += dt;
@@ -3346,27 +3349,34 @@ function drawNightScene() {
 }
 
 // ---------------------------------------------------------------- 3. nappy time
-const NAPPY_BINS = [['wipes', 74], ['cream', 154], ['nappy', 234]];
-const NAPPY_ORDER = ['wipes', 'cream', 'nappy'];
-const NAPPY_COUNTER = 372, NAPPY_TABLE = 612, NAPPY_TIME = 50, NAPPY_GOAL = 3;
+const NAPPY_BINS = [['wipes', 66], ['cream', 126], ['nappy', 186], ['vest', 246]];
+const NAPPY_COUNTER = 372, NAPPY_TABLE = 612, NAPPY_TIME = 60, NAPPY_GOAL = 3, TICKET_TIME = 20;
+// like a kitchen game: every change is a new order ticket – three random things, in a random order
+function nappyTicket() {
+  const items = NAPPY_BINS.map(b => b[0]).sort(() => Math.random() - 0.5).slice(0, 3);
+  return { items, left: TICKET_TIME };
+}
 function startNappy() {
   state = 'scene'; particles.length = 0; capCur = null;
-  scene = { kind: 'nappy', t: 0, pops: [], b: scChar(0, 160, NURSERY_GY), n: scChar(1, 560, NURSERY_GY), counter: null, step: 0, changes: 0, left: NAPPY_TIME,
+  scene = { kind: 'nappy', t: 0, pops: [], b: scChar(0, 160, NURSERY_GY), n: scChar(1, 560, NURSERY_GY), counter: null, step: 0, changes: 0, left: NAPPY_TIME, order: nappyTicket(), next: nappyTicket(), quick: 0, missed: 0,
     fT: 5, warn: 0, spray: 0, spot: 0, done: false, endT: 0, splashes: 0 };
   scene.n.face = -1;
-  showCard('Nappy time!', 'Pass them along: wipes, cream, a fresh nappy', 4);
+  showCard('Nappy time!', 'Follow the order ticket – it changes every time', 4);
 }
 function updateNappy(dt) {
   const sc = scene, b = sc.b, n = sc.n;
   if (sc.done) { sc.endT += dt; b.cheer = n.cheer = true; if (sc.endT > 4.5 && !fade) startFade(startPram, 'Summer', 'Your first walk together', 2); return; }
   sc.left -= dt;
   if (sc.left <= 0 || sc.changes >= 5) { sc.done = true; SFX.fanfare(); return; }
+  sc.order.left -= dt;
+  const nextTicket = () => { sc.order = sc.next; sc.next = nappyTicket(); sc.step = 0; sc.warn = 0; sc.spray = 0; sc.fT = rnd(4, 6); };
+  if (sc.order.left <= 0) { sc.missed++; scPop('Too slow – next one!', NAPPY_TABLE, 270, '#ffb0a0'); tone(196, 0.3, 'square', 0.05, 150); nextTicket(); }
   scMove(b, dt, 30, 330, { jump: false }); scMove(n, dt, 412, 740, { jump: false });
   // Botond: the shelves and the counter
   if (inp[0].jumpP) {
     const bin = NAPPY_BINS.find(([, x]) => Math.abs(b.x - x) < 30);
     if (bin) { b.hold = bin[0]; SFX.push(); }
-    else if (b.x > 300 && b.hold) {
+    else if (b.x > 296 && b.hold) {
       if (!sc.counter) { sc.counter = b.hold; b.hold = null; SFX.push(); } else scPop('Full!', NAPPY_COUNTER, 300, '#ffd0a0');
     }
   }
@@ -3374,10 +3384,16 @@ function updateNappy(dt) {
   if (inp[1].jumpP) {
     if (n.x < 444 && sc.counter && !n.hold) { n.hold = sc.counter; sc.counter = null; SFX.push(); }
     else if (Math.abs(n.x - NAPPY_TABLE) < 56 && n.hold) {
-      if (n.hold === NAPPY_ORDER[sc.step]) {
+      const want = sc.order.items[sc.step];
+      if (n.hold === want) {
         sc.step++; SFX.coin(); n.hold = null;
-        if (sc.step === 3) { sc.changes++; sc.step = 0; sc.warn = 0; sc.spray = 0; sc.fT = rnd(4, 6); scPop('Fresh nappy!', NAPPY_TABLE, 270, '#9dff9a'); tone(1047, 0.2, 'triangle', 0.05, null, 0.1); }
-      } else { scPop(NAPPY_ORDER[sc.step] === 'nappy' ? 'Nappy next!' : THING_NAME[NAPPY_ORDER[sc.step]][0].toUpperCase() + THING_NAME[NAPPY_ORDER[sc.step]].slice(1) + ' first!', NAPPY_TABLE, 270, '#ffd0a0'); n.hold = null; tone(150, 0.15, 'square', 0.05); }
+        if (sc.step === sc.order.items.length) {
+          sc.changes++;
+          const fast = sc.order.left > TICKET_TIME / 2; if (fast) sc.quick++;
+          scPop(fast ? 'Quick! All fresh!' : 'All fresh!', NAPPY_TABLE, 270, '#9dff9a'); tone(1047, 0.2, 'triangle', 0.05, null, 0.1);
+          nextTicket();
+        }
+      } else { const w = THING_NAME[want]; scPop(w[0].toUpperCase() + w.slice(1) + ' next!', NAPPY_TABLE, 270, '#ffd0a0'); n.hold = null; tone(150, 0.15, 'square', 0.05); }
     }
   }
   // the surprise fountain: only while the nappy is off
@@ -3396,16 +3412,16 @@ function updateNappy(dt) {
     if (!sc.spray) sc.fT = rnd(4, 7);
   }
 }
-function drawBabyOnTable(x, y, step) {
+function drawBabyOnTable(x, y, step, used = []) {
   ctx.fillStyle = '#ffd95a'; ctx.fillRect(x - 46, y, 92, 6);                             // changing mat
-  ctx.fillStyle = '#fff3c4'; ctx.fillRect(x - 30, y - 12, 34, 12);                          // vest
+  ctx.fillStyle = used.includes('vest') ? '#cfe8d8' : '#fff3c4'; ctx.fillRect(x - 30, y - 12, 34, 12);   // vest (a clean mint one once it's changed)
   ctx.fillStyle = '#f7d9c4'; ctx.beginPath(); ctx.arc(x - 38, y - 7, 8, 0, 7); ctx.fill();  // head
   ctx.fillStyle = '#5a4030'; ctx.fillRect(x - 41, y - 9, 2, 2); ctx.fillRect(x - 36, y - 9, 2, 2);
   ctx.fillStyle = '#f7d9c4'; ctx.fillRect(x + 4, y - 11, 12, 10);                           // bottom
   ctx.save(); ctx.translate(x + 16, y - 6); ctx.rotate(-0.9 + Math.sin(time * 6) * 0.25); ctx.fillRect(0, -3, 20, 6); ctx.restore();   // kicking legs
   ctx.save(); ctx.translate(x + 14, y - 4); ctx.rotate(-0.6 + Math.sin(time * 6 + 1.5) * 0.25); ctx.fillRect(0, -3, 20, 6); ctx.restore();
-  if (step >= 2) { ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.fillRect(x + 6, y - 10, 3, 2); ctx.fillRect(x + 11, y - 6, 3, 2); }
-  if (step === 0) { ctx.fillStyle = '#ffffff'; ctx.fillRect(x + 2, y - 13, 16, 13); ctx.fillStyle = '#ffd95a'; ctx.fillRect(x + 2, y - 13, 4, 3); }
+  if (used.includes('cream')) { ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.fillRect(x + 6, y - 10, 3, 2); ctx.fillRect(x + 11, y - 6, 3, 2); }
+  if (step === 0 || used.includes('nappy')) { ctx.fillStyle = '#ffffff'; ctx.fillRect(x + 2, y - 13, 16, 13); ctx.fillStyle = '#ffd95a'; ctx.fillRect(x + 2, y - 13, 4, 3); }
 }
 function drawNappy() {
   const sc = scene, b = sc.b, n = sc.n, fy = NURSERY_GY;
@@ -3427,32 +3443,42 @@ function drawNappy() {
   // the changing table
   ctx.fillStyle = '#f4efe6'; ctx.fillRect(NAPPY_TABLE - 56, fy - 70, 112, 10); ctx.fillRect(NAPPY_TABLE - 52, fy - 60, 8, 60); ctx.fillRect(NAPPY_TABLE + 44, fy - 60, 8, 60);
   ctx.fillStyle = '#e8e0d0'; ctx.fillRect(NAPPY_TABLE - 52, fy - 30, 104, 6);
-  drawBabyOnTable(NAPPY_TABLE, fy - 76, sc.step);
+  drawBabyOnTable(NAPPY_TABLE, fy - 76, sc.step, sc.order.items.slice(0, sc.step));
   if (sc.warn) { bigText('!', NAPPY_TABLE + 10, fy - 104 + Math.sin(time * 30) * 2, 26, '#ffd95a', '#5a3a20'); ctx.fillStyle = `rgba(255,246,176,${0.4 + 0.3 * Math.sin(time * 20)})`; ctx.beginPath(); ctx.ellipse(sc.spot, fy + 4, 34, 6, 0, 0, 7); ctx.fill(); }
   scDraw(b, 0, () => { if (b.hold) drawThing(b.hold, 12, -20, 0.9); });
   scDraw(n, 0, () => { if (n.hold) drawThing(n.hold, 12, -20, 0.9); });
   drawScPops();
   // the order, the count, the clock
-  ctx.fillStyle = 'rgba(0,0,0,0.45)'; rrect(VW / 2 - 110, 8, 220, 56, 10); ctx.fill();
-  NAPPY_ORDER.forEach((k, i) => {
-    const x = VW / 2 - 60 + i * 60, done = i < sc.step, cur = i === sc.step;
-    ctx.fillStyle = cur ? 'rgba(255,225,74,0.35)' : 'rgba(255,255,255,0.1)'; rrect(x - 22, 14, 44, 44, 8); ctx.fill();
-    ctx.globalAlpha = done ? 0.4 : 1; drawThing(k, x, 46, 1.2); ctx.globalAlpha = 1;
-    if (done) smallText('✓', x + 12, 30, 16, '#9dff9a', 'center');
-  });
+  {                                                     // the order ticket, with its own clock, and the next one
+    const tk = sc.order, u = clamp(tk.left / TICKET_TIME, 0, 1), tx0 = VW / 2 - 110;
+    ctx.fillStyle = '#fbf6ea'; rrect(tx0, 8, 200, 64, 8); ctx.fill();
+    tk.items.forEach((k, i) => {
+      const x = tx0 + 38 + i * 62, done = i < sc.step, cur = i === sc.step;
+      ctx.fillStyle = cur ? 'rgba(255,200,60,0.45)' : 'rgba(0,0,0,0.06)'; rrect(x - 24, 14, 48, 44, 8); ctx.fill();
+      ctx.globalAlpha = done ? 0.35 : 1; drawThing(k, x, 46, 1.2); ctx.globalAlpha = 1;
+      if (done) smallText('✓', x + 14, 30, 16, '#2f9a4a', 'center');
+      if (i < 2) smallText('›', x + 31, 42, 16, 'rgba(0,0,0,0.35)', 'center');
+    });
+    ctx.fillStyle = 'rgba(0,0,0,0.12)'; ctx.fillRect(tx0 + 8, 62, 184, 5);
+    const blink = u < 0.25 && Math.floor(time * 4) % 2;
+    ctx.fillStyle = u > 0.5 ? '#5cbf6a' : u > 0.25 ? '#f2b05a' : (blink ? '#ff8a6a' : '#e0583a'); ctx.fillRect(tx0 + 8, 62, 184 * u, 5);
+    ctx.globalAlpha = 0.6; ctx.fillStyle = '#fbf6ea'; rrect(tx0 + 206, 14, 96, 40, 8); ctx.fill();
+    smallText('next', tx0 + 214, 28, 10, '#6a5a40');
+    sc.next.items.forEach((k, i) => drawThing(k, tx0 + 230 + i * 26, 50, 0.8)); ctx.globalAlpha = 1;
+  }
   ctx.fillStyle = 'rgba(0,0,0,0.45)'; rrect(8, 8, 150, 48, 10); ctx.fill();
-  smallText('Fresh nappies', 18, 26, 12, '#ffd27a'); bigText(sc.changes + ' / ' + NAPPY_GOAL, 70, 50, 20, '#fff', '#333');
+  smallText('Orders done', 18, 26, 12, '#ffd27a'); bigText(sc.changes + ' / ' + NAPPY_GOAL, 70, 50, 20, '#fff', '#333');
   ctx.fillStyle = 'rgba(0,0,0,0.45)'; rrect(VW - 128, 8, 118, 48, 10); ctx.fill();
   const sec = Math.max(0, Math.ceil(sc.left)); bigText('0:' + String(sec).padStart(2, '0'), VW - 69, 44, 30, sec <= 10 ? '#ff9a8a' : '#ffffff', '#333');
   if (sc.t < 12 && !sc.done) {
     ctx.fillStyle = 'rgba(0,0,0,0.45)'; rrect(8, VH - 50, VW - 16, 42, 8); ctx.fill();
-    smallText(NAMES[0] + ': jump button at a basket takes it, at the counter puts it down', 18, VH - 32, 12, '#ffd27a');
+    smallText(NAMES[0] + ': jump button at a basket takes it, at the counter puts it down. The ticket says what – and in which order', 18, VH - 32, 12, '#ffd27a');
     smallText(NAMES[1] + ': jump button takes it from the counter, and at the table uses it. Watch out for the fountain!', 18, VH - 15, 12, '#ffd27a');
   }
   if (sc.done) {
     const a = clamp((sc.endT - 0.3) / 0.6, 0, 1);
     ctx.globalAlpha = a; bigText(sc.changes >= NAPPY_GOAL ? 'All clean!' : "Time's up!", VW / 2, 150, 40, '#ffffff', '#3d5a3a');
-    smallText(`${sc.changes} fresh napp${sc.changes === 1 ? 'y' : 'ies'}` + (sc.splashes ? `, ${sc.splashes} surprise${sc.splashes > 1 ? 's' : ''} caught` : ', and nobody got wet'), VW / 2, 184, 16, '#ffffff', 'center');
+    smallText(`${sc.changes} order${sc.changes === 1 ? '' : 's'} done` + (sc.quick ? ` (${sc.quick} quick)` : '') + (sc.splashes ? `, ${sc.splashes} surprise${sc.splashes > 1 ? 's' : ''} caught` : ', and nobody got wet'), VW / 2, 184, 16, '#ffffff', 'center');
     ctx.globalAlpha = 1;
   }
 }
@@ -4222,7 +4248,7 @@ window.__G = {
   get revealT() { return revealT; }, setReveal, start: startGame, step: n => { for (let i = 0; i < n; i++) update(STEP); draw(); },
   crateHit: i => crateHit(players[i]), keys, tile, solid,
   get sail() { return sail; }, ASSIST_AFTER, get sailed() { return sailed; }, get worn() { return worn; }, get nursery() { return nursery; }, get living() { return living; }, get props() { return props; }, gateOpen, keepTogether, get fade() { return fade; },
-  get drive() { return drive; }, get RT() { return RT; }, startDrive, roadAt, testJump, get inHosp() { return inHosp; }, jumpTo, jumpLater, get scene() { return scene; }, startDriveHome, startNight, startNappy, startPram, startFamilySail, NIGHT_NEEDS, NAPPY_BINS, PRAM_END, ROCK, get nurses() { return nurses; }, get hospEnd() { return hospEnd; }, get drove() { return drove; }, inp, LOT, DRIVE_TIME, angDiff2: angDiff,
+  get drive() { return drive; }, get RT() { return RT; }, startDrive, roadAt, testJump, get inHosp() { return inHosp; }, jumpTo, jumpLater, get scene() { return scene; }, startDriveHome, startNight, startNappy, startPram, startFamilySail, NIGHT_NEEDS, NAPPY_BINS, TICKET_TIME, PRAM_END, ROCK, get nurses() { return nurses; }, get hospEnd() { return hospEnd; }, get drove() { return drove; }, inp, LOT, DRIVE_TIME, angDiff2: angDiff,
   get caption() { return capCur; }, GATES, GOAL, SEA, ISLES, windAt, angDiff, board: () => board, arrive: () => arrive, groundTop, get score() { return score; }, get palT() { return palT; },
 };
 })();

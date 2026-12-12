@@ -517,20 +517,26 @@ ok(gapW >= 15, `the sea is too wide to jump (${gapW} tiles)`);
   for (let t = 0; t < 120 * 4 && G7.fade; t++) st(1);
   P7.fT = 99;
   const press = c => { E7.hold(c, true); st(2); E7.hold(c, false); st(2); };
-  for (let k = 0; k < 3; k++) for (const kind of ['wipes', 'cream', 'nappy']) {
+  const give = kind => {
     P7.b.x = G7.NAPPY_BINS.find(b => b[0] === kind)[1]; press('KeyW');
     P7.b.x = 320; press('KeyW');
     P7.n.x = 430; press('ArrowUp');
     P7.n.x = 612; press('ArrowUp');
     P7.fT = 99;
-  }
-  ok(P7.changes === 3, `three fresh nappies, passed along (${P7.changes})`);
-  P7.b.x = G7.NAPPY_BINS[2][1]; press('KeyW'); P7.b.x = 320; press('KeyW'); P7.n.x = 430; press('ArrowUp'); P7.n.x = 612; press('ArrowUp');
-  ok(P7.step === 0 && P7.changes === 3, 'the nappy before the wipes does not count');
-  P7.b.x = G7.NAPPY_BINS[0][1]; press('KeyW'); P7.b.x = 320; press('KeyW'); P7.n.x = 430; press('ArrowUp'); P7.n.x = 612; press('ArrowUp');
+  };
+  const orders = [];
+  for (let k = 0; k < 3; k++) { orders.push(P7.order.items.join(' ')); for (const kind of P7.order.items.slice()) give(kind); }
+  ok(P7.changes === 3 && P7.quick === 3, `three random order tickets, done quickly: ${orders.join(' | ')}`);
+  ok(new Set(orders).size > 1 || orders.length < 3, 'the tickets are not all the same');
+  const want0 = P7.order.items[0], wrong = G7.NAPPY_BINS.map(b => b[0]).find(k => k !== want0);
+  give(wrong);
+  ok(P7.step === 0, `the wrong thing (${wrong} instead of ${want0}) does not count`);
+  P7.order.left = 0.01; st(3);
+  ok(P7.step === 0 && P7.order.left > G7.TICKET_TIME - 1, 'a ticket that runs out is replaced by the next one');
+  give(P7.order.items[0]);
   P7.fT = 0.01; st(3); P7.n.x = P7.spot; for (let t = 0; t < 120 * 2 && !P7.splashes; t++) { P7.n.x = P7.spot; st(1); }
   ok(P7.splashes === 1, 'standing in the way of the surprise fountain: splash!');
-  for (let t = 0; t < 120 * 60 && G7.scene.kind === 'nappy'; t++) st(1);
+  for (let t = 0; t < 120 * 90 && G7.scene.kind === 'nappy'; t++) st(1);
   // the pram walk
   const W7 = G7.scene;
   ok(W7 && W7.kind === 'pram', 'then: summer, the first walk with the pram');

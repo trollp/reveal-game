@@ -121,9 +121,12 @@ THE GAME – Botond & Nika's story, about 3–5 minutes
       bubble). Botond finds it by torchlight (some things are up high:
       jump) and brings it to the crib; Nika rocks the crib in rhythm so a
       small cry doesn't turn into a big one. Sleep through to sunrise.
-  12. Nappy time (50 s): Botond takes wipes, cream or a nappy from the
-      baskets (jump button) and puts it on the counter; Nika takes it and
-      uses it at the changing table – in that order. While the nappy is
+  12. Nappy time (60 s), like a kitchen game: each change is a random
+      order ticket – three of wipes, cream, a nappy and a clean vest, in a
+      random order, with its own clock (the next ticket shows beside it).
+      Botond takes things from the baskets (jump button) and puts them on
+      the counter; Nika takes them and uses them at the changing table in
+      the order on the ticket. A ticket that runs out is replaced. While the nappy is
       off a "surprise fountain" may come: step away from the glowing spot!
   13. Summer, the first walk with the pram: Botond pushes (→), lifts the
       front wheels over kerbs (jump button) and goes slowly through
