@@ -14,29 +14,30 @@ const CHARACTERS = {
   // Botond: a bit tall, very dark brown hair swept up, dark brows, short beard,
   // cream knit sweater, blue jeans.
   player1: {
-    tall: true, hairStyle: 'quiff', beard: '#22170f', knit: true,
+    tall: true, hairStyle: 'quiff', beard: '#22170f', collar: '#9ab6d6',
     hair: '#2a1d15', hairShade: '#1a120c', hairHi: '#4a3527', brow: '#1a120c',
     skin: '#f3cdb0', skinShade: '#ddaa88',
-    top: '#efe6d0', topShade: '#cfc3a6', topTrim: '#e2d6ba',
+    top: '#7f9cc0', topShade: '#6884a8', topTrim: '#7290b6',          // a blueish shirt
     legs: '#4d73a8', legsShade: '#3a5a86', shoes: '#2c2c30',
   },
   // Nika: long straight strawberry-blonde hair, freckles, big smile,
   // navy hoodie, blue jeans, white sneakers.
   player2: {
-    tall: false, hairStyle: 'long', freckles: '#cf8c66', blush: '#f2a88f', hoodie: true,
+    tall: false, hairStyle: 'long', freckles: '#cf8c66', blush: '#f2a88f',
+    dress: '#8d9096', dressShade: '#74777d',                         // a long grey one-piece dress
     hair: '#e3a25c', hairShade: '#c27f3e', hairHi: '#f5c98d', brow: '#c9925a',
     skin: '#f7d9c4', skinShade: '#e4b79a',
-    top: '#2d3756', topShade: '#20283f', topTrim: '#d8d8d8',
+    top: '#8d9096', topShade: '#74777d', topTrim: '#80838a',
     legs: '#5a80b5', legsShade: '#45679a', shoes: '#efefef',
   },
   // Bálint: full near-black beard with clean lines, thick dark brows, light
   // green-grey eyes, dark hair swept up, broad athletic build, white T-shirt, jeans.
   npc_balint: {
-    tall: true, broad: true, hairStyle: 'swept', fullBeard: '#1c140f', shortSleeves: true,
+    tall: true, broad: true, hairStyle: 'swept', fullBeard: '#1c140f',
     smile: 'closed', eye: '#8fa894',
     hair: '#3a2819', hairShade: '#24180e', hairHi: '#56402b', brow: '#1c140f',
     skin: '#ecc19c', skinShade: '#d39f78',
-    top: '#f7f7f7', topShade: '#d5dae0',
+    top: '#2f5a3c', topShade: '#244630',                             // a dark green shirt
     legs: '#4d73a8', legsShade: '#3a5a86', shoes: '#3a3a40',
   },
   // Peti: rectangular slate grey-blue glasses, tousled brown hair with
@@ -47,7 +48,7 @@ const CHARACTERS = {
     smile: 'closed', eye: '#3c4c5c',
     hair: '#6e4a2e', hairShade: '#523620', hairHi: '#8e6844', brow: '#5a3c24',
     skin: '#f4cdb3', skinShade: '#dfab8e',
-    top: '#d4a52a', topShade: '#b0861c', topTrim: '#c3961f',
+    top: '#7a2333', topShade: '#5e1a27', topTrim: '#6c1f2d', collar: '#ffffff',   // wine-red sweater, white shirt under it
     legs: '#3b3f4a', legsShade: '#2c2f38', shoes: '#5a3a24',
   },
   // Johan: dark blond Swedish guy, short swept hair, clean-shaven, light blue shirt, chinos.
@@ -55,7 +56,8 @@ const CHARACTERS = {
     tall: true, hairStyle: 'swept', smile: 'closed', eye: '#5c7c9a',
     hair: '#a8874e', hairShade: '#86683a', hairHi: '#c4a46a', brow: '#8a6c40',
     skin: '#f4d2bb', skinShade: '#e0b398',
-    top: '#a9c8e8', topShade: '#88aacd',
+    top: '#ffffff', topShade: '#dfe3e8', collar: '#ffffff',          // white shirt...
+    vest: '#2c4a7a', vestShade: '#223a60',                           // ...and an elegant blue waistcoat
     legs: '#c9b48a', legsShade: '#a8936a', shoes: '#4a3424',
   },
   // the rest of the friends at the party (no specific people)
@@ -75,25 +77,25 @@ const CHARACTERS = {
   },
   // Alexandra: Johan's girlfriend, long blond hair, dark green knit
   npc_alexandra: {
-    tall: false, hairStyle: 'long', knit: true, smile: 'closed',
+    tall: false, hairStyle: 'long', smile: 'closed',
     hair: '#ecd28a', hairShade: '#cdb26a', hairHi: '#f7e7b0', brow: '#c9ad6a',
     skin: '#f6dac8', skinShade: '#e3baa2',
-    top: '#3f6a52', topShade: '#2f523f', topTrim: '#4a7a5e',
+    top: '#f7f5f0', topShade: '#dcd8cf', dress: '#f7f5f0', dressShade: '#dcd8cf',   // a white dress
     legs: '#2f3340', legsShade: '#22252f', shoes: '#4a3424',
   },
-  // Bálint's and Lili's two little ones (drawn small in the game)
+  // Bálint's and Lili's two little boys, 3 and 1 (drawn small in the game)
   npc_kid1: {
     tall: false, hairStyle: 'swept',
     hair: '#6a4a30', hairShade: '#4e3520', hairHi: '#8a6a48', brow: '#5a3e28',
     skin: '#f4d6c0', skinShade: '#e0b89e',
-    top: '#f2c14e', topShade: '#d6a536',
+    top: '#6f948e', topShade: '#5a7a75', knit: true, topTrim: '#668a84',   // grey-green teal sweater
     legs: '#4a6a8a', legsShade: '#3a5470', shoes: '#c0392b',
   },
   npc_kid2: {
-    tall: false, hairStyle: 'long',
+    tall: false, hairStyle: 'short',
     hair: '#3a2a20', hairShade: '#281c14', hairHi: '#5a4234', brow: '#3a2a20',
     skin: '#f4d6c0', skinShade: '#e0b89e',
-    top: '#7cb87a', topShade: '#5f9a5e',
+    top: '#6f948e', topShade: '#5a7a75', knit: true, topTrim: '#668a84',   // grey-green teal sweater
     legs: '#5a4a6a', legsShade: '#463a54', shoes: '#f2f2f2',
   },
   // two nurses at Södertälje hospital, in teal scrubs
@@ -182,6 +184,8 @@ function drawFrame(sheet, f, s, pose) {
     rect(leg.f[0] - 2, leg.f[1], 6, 2, s.shoes);
     if (s.shoes === '#efefef') rect(leg.f[0] - 2, leg.f[1] + 1, 6, 1, '#9a9a9a');
   }
+  // a long dress: flares out from the hips down to the ankles, over the legs
+  if (s.dress) for (let y = hip; y <= 44; y++) { const k = Math.floor((y - hip) / 4); rect(11 - k, y, 11 + 2 * k, 1, y === 44 ? s.dressShade : s.dress); rect(11 - k, y, 1, 1, s.dressShade); }
   // torso
   const tx0 = s.broad ? 10 : 11, tw = s.broad ? 12 : s.slim ? 9 : 10;
   rect(tx0, sh, tw, hip - sh + 1, s.top);
@@ -191,6 +195,11 @@ function drawFrame(sheet, f, s, pose) {
   rect(tx0, hip - 1, tw, 2, s.topShade);               // hem
   if (s.knit) for (let y = sh + 4; y < hip - 1; y += 3) rect(tx0 + 2, y, tw - 2, 1, s.topTrim);  // knit texture
   if (s.hoodie) rect(17, sh + 1, 1, 5, s.topTrim);                                              // hoodie cord
+  if (s.vest) {                                        // a waistcoat over the shirt: the shirt shows at the neck
+    rect(tx0 + 1, sh + 1, tw - 1, hip - sh, s.vest); rect(tx0 + 1, sh + 1, 2, hip - sh, s.vestShade);
+    rect(16, sh, 2, 4, s.top); px(17, sh + 6, s.vestShade); px(17, sh + 9, s.vestShade);
+  }
+  if (s.collar) { rect(14, sh, 2, 2, s.collar); rect(18, sh, 2, 2, s.collar); }                 // a shirt collar
   // neck + head
   rect(15, sh - 2, 3, 2, s.skinShade);
   rect(11, hy, 11, 12, s.skin);

@@ -2653,8 +2653,8 @@ function drawNurses() {
   }
 }
 function drawBelly() {                // in sprite space, facing right, feet at 0
-  ctx.fillStyle = '#2d3756'; ctx.beginPath(); ctx.ellipse(3, -19, 5.5, 5.5, 0, -Math.PI / 2, Math.PI / 2); ctx.lineTo(0, -14); ctx.lineTo(0, -24); ctx.fill();
-  ctx.fillStyle = '#20283f'; ctx.fillRect(1, -14.5, 6, 1);
+  ctx.fillStyle = '#8d9096'; ctx.beginPath(); ctx.ellipse(3, -19, 5.5, 5.5, 0, -Math.PI / 2, Math.PI / 2); ctx.lineTo(0, -14); ctx.lineTo(0, -24); ctx.fill();
+  ctx.fillStyle = '#74777d'; ctx.fillRect(1, -14.5, 6, 1);
   ctx.fillStyle = 'rgba(255,255,255,0.14)'; ctx.fillRect(5, -22, 2, 2);
 }
 function drawBaby() {                 // minivän, in a cream blanket, in Nika's arms
