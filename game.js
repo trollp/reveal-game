@@ -913,47 +913,76 @@ function drawLiving(depth = 0) {
   const L = living; if (!L) return;
   const ox = LIV.x0 - cam.x, oy = LIV.y0 - cam.y, W = LIV.w, H = LIV.h, fy = oy + H;
   if (ox > VW || ox + W < 0) return;
-  ctx.fillStyle = '#d4d0c9'; ctx.fillRect(ox, oy, W, H);                                   // light grey wall
-  ctx.fillStyle = 'rgba(255,240,215,0.18)'; ctx.fillRect(ox + 150, oy, 440, H);             // warm light on the TV wall
-  ctx.fillStyle = '#f7f6f3'; for (const [dx, dy] of [[176, 34], [236, 30], [168, 96], [186, 96]]) { ctx.beginPath(); ctx.arc(ox + dx, oy + dy, 5, 0, 7); ctx.fill(); }   // the white wall dots
-  // window: winter evening outside, snow falling on the garden
-  const wx = ox + 22, wy = oy + 30, ww = 104, wh = 110;
-  ctx.fillStyle = '#f7f3ea'; ctx.fillRect(wx - 7, wy - 7, ww + 14, wh + 14);
-  const g = ctx.createLinearGradient(0, wy, 0, wy + wh); g.addColorStop(0, '#2b3f6b'); g.addColorStop(1, '#6d84b0'); ctx.fillStyle = g; ctx.fillRect(wx, wy, ww, wh);
-  ctx.fillStyle = '#eef3fa'; ctx.fillRect(wx, wy + wh - 22, ww, 22);
-  for (let i = 0; i < 4; i++) { const px = wx + 12 + i * 26, ph = 34 + hash(i, 7) * 20; ctx.fillStyle = '#20382a'; ctx.beginPath(); ctx.moveTo(px - 11, wy + wh - 18); ctx.lineTo(px, wy + wh - 18 - ph); ctx.lineTo(px + 11, wy + wh - 18); ctx.fill(); ctx.fillStyle = '#f4f7fb'; ctx.beginPath(); ctx.moveTo(px - 5, wy + wh - 18 - ph * 0.55); ctx.lineTo(px, wy + wh - 18 - ph); ctx.lineTo(px + 5, wy + wh - 18 - ph * 0.55); ctx.fill(); }
-  ctx.fillStyle = '#ffffff'; for (let i = 0; i < 26; i++) ctx.fillRect(wx + (hash(i, 3) * ww + time * 6) % ww, wy + (hash(i, 5) * wh + time * (14 + hash(i, 8) * 14)) % wh, 2, 2);
-  ctx.fillStyle = '#f7f3ea'; ctx.fillRect(wx + ww / 2 - 3, wy, 6, wh); ctx.fillRect(wx, wy + wh / 2 - 3, ww, 6);
-  // string lights along the top, warm white
-  ctx.strokeStyle = '#6b5a44'; ctx.lineWidth = 1; ctx.beginPath();
-  for (let x = 0; x <= W; x += 8) ctx.lineTo(ox + x, oy + 10 + Math.sin(x / W * Math.PI * 6) * -6 + 6);
-  ctx.stroke();
-  for (let i = 0; i < 28; i++) { const x = i * W / 28 + 12, y = oy + 16 + Math.sin(x / W * Math.PI * 6) * -6; ctx.fillStyle = `rgba(255,214,140,${0.6 + 0.4 * Math.sin(time * 3 + i)})`; ctx.beginPath(); ctx.arc(ox + x, y, 3, 0, 7); ctx.fill(); }
-  // pictures: Courage, and the three flags: Hungary, Ukraine, Sweden
+  // As the room really is: the hallway with its doors on the left, the grey TV wall between
+  // two white posts in the middle, and the dining room with the balcony windows on the right.
+  const cx = TV.x + TV.w / 2 - cam.x, rail = fy - 120, pL = cx - 212, pR = cx + 200;
+  ctx.fillStyle = '#e8e5df'; ctx.fillRect(ox, oy, W, H);                                   // light walls
+  ctx.fillStyle = '#f3f2ee'; ctx.fillRect(ox, oy, W, 9); ctx.fillStyle = 'rgba(0,0,0,0.06)'; for (let x = 0; x < W; x += 22) ctx.fillRect(ox + x, oy, 1, 9);   // white panelled ceiling
+  // -- the hallway: a white door, the doorway to the kitchen, a round ceiling light
+  ctx.fillStyle = '#fbfbf9'; ctx.fillRect(ox + 6, fy - 150, 52, 150); ctx.fillStyle = 'rgba(0,0,0,0.08)'; ctx.fillRect(ox + 6, fy - 150, 52, 2); ctx.fillRect(ox + 56, fy - 150, 2, 150);
+  ctx.fillStyle = '#9aa0a6'; ctx.fillRect(ox + 46, fy - 78, 8, 2);
+  ctx.fillStyle = '#f7f3ea'; ctx.fillRect(ox + 64, fy - 154, 56, 154);
+  ctx.fillStyle = '#efe6d2'; ctx.fillRect(ox + 68, fy - 150, 48, 150);                       // the kitchen beyond
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(ox + 68, fy - 112, 48, 30); ctx.fillStyle = 'rgba(0,0,0,0.06)'; for (let y = fy - 112; y < fy - 82; y += 6) ctx.fillRect(ox + 68, y, 48, 1);
+  ctx.fillStyle = '#e8dcc0'; ctx.fillRect(ox + 68, fy - 150, 48, 30); ctx.fillStyle = '#7a5a3c'; ctx.fillRect(ox + 68, fy - 82, 48, 4);
+  ctx.fillStyle = '#c9ccd0'; ctx.fillRect(ox + 82, fy - 78, 28, 50); ctx.fillStyle = '#b4b8bd'; ctx.fillRect(ox + 82, fy - 72, 28, 2);
+  ctx.fillStyle = '#b98a5a'; ctx.fillRect(ox + 68, fy - 28, 48, 28);
+  ctx.fillStyle = '#fbf6e6'; ctx.beginPath(); ctx.ellipse(ox + 40, oy + 12, 16, 6, 0, 0, Math.PI); ctx.fill();
+  { const lg = ctx.createRadialGradient(ox + 40, oy + 14, 0, ox + 40, oy + 14, 70); lg.addColorStop(0, 'rgba(255,236,190,0.45)'); lg.addColorStop(1, 'rgba(255,236,190,0)'); ctx.fillStyle = lg; ctx.fillRect(ox - 30, oy, 140, 90); }
+  // the three flags (Hungary, Ukraine, Sweden) in a row above the Courage picture
   const frame = (x, y, w, h) => { ctx.fillStyle = '#5a4632'; ctx.fillRect(x - 3, y - 3, w + 6, h + 6); ctx.fillStyle = '#f6f2ea'; ctx.fillRect(x, y, w, h); };
-  frame(ox + 612, oy + 62, 46, 34);
-  ctx.fillStyle = '#7fb3d9'; ctx.fillRect(ox + 612, oy + 82, 46, 14);
-  ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(ox + 634, oy + 66); ctx.lineTo(ox + 634, oy + 82); ctx.lineTo(ox + 646, oy + 82); ctx.fill();
-  ctx.fillStyle = '#c0392b'; ctx.fillRect(ox + 624, oy + 82, 26, 4);
-  const fx = ox + 594, fyy = oy + 36;                                                     // the flags, in a row above the boat
+  const fx = ox + 18, fyy = oy + 26;
   frame(fx, fyy, 22, 15); ctx.fillStyle = '#ce2939'; ctx.fillRect(fx, fyy, 22, 5); ctx.fillStyle = '#477050'; ctx.fillRect(fx, fyy + 10, 22, 5);
   frame(fx + 30, fyy, 22, 15); ctx.fillStyle = '#0057b7'; ctx.fillRect(fx + 30, fyy, 22, 8); ctx.fillStyle = '#ffd700'; ctx.fillRect(fx + 30, fyy + 8, 22, 7);
   frame(fx + 60, fyy, 22, 15); ctx.fillStyle = '#006aa7'; ctx.fillRect(fx + 60, fyy, 22, 15); ctx.fillStyle = '#fecc00'; ctx.fillRect(fx + 67, fyy, 3, 15); ctx.fillRect(fx + 60, fyy + 6, 22, 3);
-  // sofa under the window, a plant and a floor lamp on the right
-  ctx.fillStyle = '#7d8a77'; ctx.fillRect(ox + 4, fy - 46, 122, 22); ctx.fillStyle = '#6a7765'; ctx.fillRect(ox + 4, fy - 26, 122, 18); ctx.fillRect(ox, fy - 52, 12, 46); ctx.fillRect(ox + 120, fy - 52, 12, 46);
-  ctx.fillStyle = '#3b2c20'; ctx.fillRect(ox + 10, fy - 8, 5, 8); ctx.fillRect(ox + 116, fy - 8, 5, 8);
-  ctx.fillStyle = '#c98b5a'; ctx.fillRect(ox + W - 40, fy - 22, 22, 22); ctx.fillStyle = '#3f7a46'; for (let i = 0; i < 5; i++) { ctx.beginPath(); ctx.ellipse(ox + W - 29 + (i - 2) * 6, fy - 36 - (i % 2) * 8, 5, 14, (i - 2) * 0.35, 0, 7); ctx.fill(); }
-  ctx.fillStyle = '#3a3a3a'; ctx.fillRect(ox + W - 70, fy - 120, 3, 120); ctx.fillStyle = '#f3e1b6'; ctx.beginPath(); ctx.moveTo(ox + W - 82, fy - 122); ctx.lineTo(ox + W - 74, fy - 140); ctx.lineTo(ox + W - 62, fy - 140); ctx.lineTo(ox + W - 54, fy - 122); ctx.fill();
-  const lg = ctx.createRadialGradient(ox + W - 68, fy - 120, 0, ox + W - 68, fy - 120, 70); lg.addColorStop(0, 'rgba(255,220,150,0.35)'); lg.addColorStop(1, 'rgba(255,220,150,0)'); ctx.fillStyle = lg; ctx.fillRect(ox + W - 140, fy - 190, 140, 140);
-  // their TV corner, as it really is: white railing and posts, big TV on an oak sideboard,
-  // two tall black speakers and the wooden subwoofer
-  const cx = TV.x + TV.w / 2 - cam.x, rail = fy - 120;
+  const bx = ox + 36, by = oy + 56;
+  frame(bx, by, 46, 34);
+  ctx.fillStyle = '#7fb3d9'; ctx.fillRect(bx, by + 20, 46, 14);
+  ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.moveTo(bx + 22, by + 4); ctx.lineTo(bx + 22, by + 20); ctx.lineTo(bx + 34, by + 20); ctx.fill();
+  ctx.fillStyle = '#c0392b'; ctx.fillRect(bx + 12, by + 20, 26, 4);
+  // -- the dining room: balcony windows with snowy trees, a paper star, a trailing plant, the pendant lamp
+  const dx = pR + 12, dw = ox + W - dx;
+  ctx.fillStyle = '#f2f0eb'; ctx.fillRect(dx, oy + 9, dw, H - 9);
+  const wx = dx + 10, wy = oy + 28, ww = dw - 16, wh = 118;
+  ctx.fillStyle = '#fbfbf9'; ctx.fillRect(wx - 6, wy - 6, ww + 12, wh + 12);
+  const sg = ctx.createLinearGradient(0, wy, 0, wy + wh); sg.addColorStop(0, '#c9d3de'); sg.addColorStop(1, '#eef2f6'); ctx.fillStyle = sg; ctx.fillRect(wx, wy, ww, wh);
+  ctx.strokeStyle = 'rgba(110,100,95,0.7)'; ctx.lineWidth = 1.5;                            // bare winter trees
+  for (let i = 0; i < 4; i++) { const tx0 = wx + 12 + i * (ww - 20) / 3, tb = wy + wh - 30; ctx.beginPath(); ctx.moveTo(tx0, tb); ctx.lineTo(tx0, tb - 60); for (let k = 0; k < 4; k++) { const yy = tb - 20 - k * 12, d = k % 2 ? 1 : -1; ctx.moveTo(tx0, yy); ctx.lineTo(tx0 + d * 14, yy - 12); } ctx.stroke(); }
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(wx, wy + wh - 34, ww, 4); ctx.fillRect(wx, wy + wh - 14, ww, 14);   // the balcony railing and snow on it
+  for (let x = wx + 4; x < wx + ww; x += 10) ctx.fillRect(x, wy + wh - 30, 3, 16);
+  ctx.fillStyle = '#fbfbf9'; ctx.fillRect(wx + ww / 2 - 3, wy, 6, wh);
+  ctx.fillStyle = '#ffffff'; for (let i = 0; i < 14; i++) ctx.fillRect(wx + (hash(i, 3) * ww + time * 6) % ww, wy + (hash(i, 5) * wh + time * 16) % wh, 2, 2);
+  ctx.strokeStyle = '#2a2a2a'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.moveTo(wx - 8, wy - 10); ctx.lineTo(wx + ww + 8, wy - 10); ctx.stroke();   // curtain rod with the trailing plant
+  for (let i = 0; i < 16; i++) { const lx = wx - 6 + i * (ww + 12) / 15, ly = wy - 10 + Math.abs(Math.sin(i * 1.3)) * 10 + (i % 3) * 4; ctx.fillStyle = i % 2 ? '#4f8a3c' : '#6aa64a'; ctx.beginPath(); ctx.ellipse(lx, ly, 4, 2.6, i, 0, 7); ctx.fill(); }
+  ctx.strokeStyle = '#4f8a3c'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(wx + ww - 4, wy - 10); ctx.lineTo(wx + ww - 2, wy + 40); ctx.stroke();
+  for (let k = 0; k < 4; k++) { ctx.fillStyle = '#5a9a44'; ctx.beginPath(); ctx.ellipse(wx + ww - 2 + (k % 2 ? 3 : -3), wy + 4 + k * 11, 4, 2.5, 0.6, 0, 7); ctx.fill(); }
+  { const sx0 = wx + 22, sy0 = wy + 30 + Math.sin(time * 0.8) * 1.5;                        // a golden paper star in the window
+    ctx.strokeStyle = '#b8a070'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(sx0, wy - 10); ctx.lineTo(sx0, sy0 - 10); ctx.stroke();
+    ctx.fillStyle = '#e8c45a'; ctx.beginPath(); for (let k = 0; k < 10; k++) { const r = k % 2 ? 4.5 : 11, a = k * Math.PI / 5 - Math.PI / 2; ctx.lineTo(sx0 + Math.cos(a) * r, sy0 + Math.sin(a) * r); } ctx.closePath(); ctx.fill(); }
+  { const lx = dx + dw / 2 + 8;                                                              // the pendant lamp
+    ctx.strokeStyle = '#2a2a2a'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(lx, oy + 9); ctx.lineTo(lx, oy + 44); ctx.stroke();
+    ctx.fillStyle = '#2a2a2a'; ctx.fillRect(lx - 5, oy + 9, 10, 4);
+    ctx.fillStyle = 'rgba(230,236,240,0.55)'; ctx.fillRect(lx - 9, oy + 44, 18, 20); ctx.strokeStyle = 'rgba(160,170,175,0.8)'; ctx.strokeRect(lx - 9, oy + 44, 18, 20);
+    ctx.fillStyle = '#ffd98a'; ctx.beginPath(); ctx.ellipse(lx, oy + 55, 3, 5, 0, 0, 7); ctx.fill();
+    const lg = ctx.createRadialGradient(lx, oy + 55, 0, lx, oy + 55, 80); lg.addColorStop(0, 'rgba(255,214,140,0.45)'); lg.addColorStop(1, 'rgba(255,214,140,0)'); ctx.fillStyle = lg; ctx.fillRect(lx - 80, oy + 9, 160, 140); }
+  // the dining table with its white cloth and wooden folding chairs
+  ctx.fillStyle = '#c9a06a'; ctx.fillRect(dx + 4, fy - 46, 6, 46); ctx.fillRect(dx + dw - 12, fy - 46, 6, 46);
+  ctx.fillStyle = '#f7f5ef'; ctx.fillRect(dx, fy - 54, dw, 12); ctx.fillStyle = '#e8e4da'; ctx.fillRect(dx, fy - 44, dw, 3);
+  ctx.fillStyle = '#ffffff'; ctx.fillRect(dx + 20, fy - 60, 14, 6); ctx.fillRect(dx + 60, fy - 59, 10, 5); ctx.fillStyle = '#e8c45a'; ctx.fillRect(dx + 96, fy - 62, 4, 8);
+  const chair = (x, f) => { ctx.fillStyle = '#b8864e'; ctx.fillRect(x, fy - 64, 4, 64); ctx.fillRect(x, fy - 30, 22 * f, 4); ctx.fillRect(x + 20 * f, fy - 30, 3, 30); ctx.fillStyle = '#a8784a'; for (let k = 0; k < 3; k++) ctx.fillRect(x - (f < 0 ? 0 : 0), fy - 62 + k * 8, 4, 3); };
+  chair(dx + 2, 1); chair(dx + dw - 6, -1);
+  // -- the TV wall: grey between the two white posts, with the white dots; white railings beside it
+  ctx.fillStyle = '#9a9599'; ctx.fillRect(pL + 12, oy + 9, pR - pL - 12, rail - oy - 9);
+  ctx.fillRect(cx - 150, rail, 300, fy - rail);
+  ctx.fillStyle = 'rgba(255,240,220,0.08)'; ctx.fillRect(pL + 12, oy + 9, pR - pL - 12, fy - oy - 9);
+  ctx.fillStyle = '#f2f1ee'; for (const [ddx, ddy, r] of [[-112, 22, 5], [-8, 24, 5], [-170, 46, 3], [-158, 46, 3]]) { ctx.beginPath(); ctx.arc(cx + ddx, oy + ddy, r, 0, 7); ctx.fill(); }
   ctx.fillStyle = '#f4f3ef';
-  ctx.fillRect(cx - 200, rail, 400, 6);                                                   // railing
-  for (let x = cx - 194; x < cx + 196; x += 15) ctx.fillRect(x, rail + 6, 4, fy - 56 - rail - 6);
-  ctx.fillStyle = 'rgba(0,0,0,0.08)'; ctx.fillRect(cx - 200, rail + 6, 400, 2);
-  ctx.fillStyle = '#f7f6f2'; ctx.fillRect(cx - 212, oy, 12, H); ctx.fillRect(cx + 200, oy, 12, H);   // white posts
-  ctx.fillStyle = 'rgba(0,0,0,0.07)'; ctx.fillRect(cx - 202, oy, 2, H); ctx.fillRect(cx + 210, oy, 2, H);
+  for (const [r0, r1] of [[pL + 12, cx - 150], [cx + 150, pR]]) {
+    ctx.fillRect(r0, rail, r1 - r0, 6);
+    for (let x = r0 + 6; x < r1 - 2; x += 14) ctx.fillRect(x, rail + 6, 4, fy - rail - 6);
+  }
+  ctx.fillStyle = '#f7f6f2'; ctx.fillRect(pL, oy, 12, H); ctx.fillRect(pR, oy, 12, H);       // the white posts
+  ctx.fillStyle = 'rgba(0,0,0,0.07)'; ctx.fillRect(pL + 10, oy, 2, H); ctx.fillRect(pR + 10, oy, 2, H);
   const tx = TV.x - cam.x, ty = TV.y - cam.y;
   ctx.fillStyle = '#0d0e11'; ctx.fillRect(tx - 3, ty - 3, TV.w + 6, TV.h + 6);                  // thin bezel
   ctx.fillStyle = '#d4d0c9'; ctx.fillRect(tx, ty, TV.w, TV.h);
@@ -976,6 +1005,7 @@ function drawLiving(depth = 0) {
   ctx.fillStyle = '#c99d66'; ctx.fillRect(sbx + 28, sbt + 42, 10, 14); ctx.fillRect(sbx + 262, sbt + 42, 10, 14); ctx.fillRect(sbx + 20, fy - 4, 260, 4);   // sled base
   ctx.fillStyle = '#efe9df'; ctx.fillRect(sbx + 14, sbt - 9, 8, 9); ctx.fillRect(sbx + 25, sbt - 7, 7, 7);   // candles and a diffuser
   ctx.fillStyle = '#2a2420'; ctx.fillRect(sbx + 36, sbt - 8, 6, 8); ctx.fillStyle = '#7a6a5a'; ctx.fillRect(sbx + 38, sbt - 20, 1, 12); ctx.fillRect(sbx + 40, sbt - 18, 1, 10);
+  ctx.fillStyle = '#2a2420'; ctx.fillRect(sbx + 280, sbt - 12, 9, 12); ctx.fillStyle = `rgba(255,200,110,${0.8 + 0.2 * Math.sin(time * 9)})`; ctx.beginPath(); ctx.ellipse(sbx + 284.5, sbt - 15, 1.8, 3, 0, 0, 7); ctx.fill();   // a lit candle
   const speaker = x => {
     ctx.fillStyle = '#17181c'; ctx.fillRect(x, fy - 112, 32, 112);
     ctx.fillStyle = '#222328'; ctx.fillRect(x + 2, fy - 110, 28, 70);
@@ -1003,8 +1033,8 @@ function drawCake(x, y) {               // white cake, two tiers, gives nothing 
 }
 function drawLivingFront() {            // things in front of the people: the cake, the controllers, the final words
   const L = living; if (!L || !L.active) return;
-  const rx = TV.x + TV.w / 2 - cam.x, ry = 14 * T - cam.y;              // the blue rug in front of the TV
-  ctx.fillStyle = '#7fa3b8'; ctx.beginPath(); ctx.moveTo(rx - 190, ry + 1); ctx.lineTo(rx + 190, ry + 1); ctx.lineTo(rx + 200, ry + 10); ctx.lineTo(rx - 200, ry + 10); ctx.fill();
+  const rx = TV.x + TV.w / 2 - cam.x, ry = 14 * T - cam.y;              // the teal rug in front of the TV
+  ctx.fillStyle = '#4f8c88'; ctx.beginPath(); ctx.moveTo(rx - 190, ry + 1); ctx.lineTo(rx + 190, ry + 1); ctx.lineTo(rx + 200, ry + 10); ctx.lineTo(rx - 200, ry + 10); ctx.fill();
   ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.fillRect(rx - 186, ry + 2, 372, 1);
   for (const p of players) {           // Botond and Nika hold their controllers
     const hx = p.x + p.w / 2 + p.face * 7 - cam.x, hy = p.y + 27 - cam.y;
@@ -3838,6 +3868,17 @@ function drawTile(c, x, y, tx, ty) {
       break;
     }
     case 'F': {   // floorboards
+      if (tx >= 266) {          // the living room: light oak parquet, blocks laid crosswise
+        ctx.fillStyle = '#cfa36c'; ctx.fillRect(x, y, T, T);
+        for (let by = 0; by < 2; by++) for (let bx = 0; bx < 2; bx++) {
+          const hor = (bx + by + tx) % 2 === 0, px = x + bx * 16, py = y + by * 16;
+          ctx.fillStyle = (bx * 3 + by + tx) % 3 === 0 ? '#c4975f' : '#d6ad78'; ctx.fillRect(px, py, 16, 16);
+          ctx.fillStyle = 'rgba(120,80,40,0.25)';
+          if (hor) { ctx.fillRect(px, py + 5, 16, 1); ctx.fillRect(px, py + 10, 16, 1); } else { ctx.fillRect(px + 5, py, 1, 16); ctx.fillRect(px + 10, py, 1, 16); }
+          ctx.fillRect(px, py, 16, 1); ctx.fillRect(px, py, 1, 16);
+        }
+        break;
+      }
       ctx.fillStyle = '#b98a5a'; ctx.fillRect(x, y, T, T);
       ctx.fillStyle = '#a2744a'; ctx.fillRect(x, y + 10, T, 1); ctx.fillRect(x, y + 21, T, 1);
       ctx.fillRect(x + ((tx * 13) % 28), y, 1, 10); ctx.fillRect(x + ((tx * 7 + 9) % 28), y + 11, 1, 10); ctx.fillRect(x + ((tx * 5 + 3) % 28), y + 22, 1, 10);
