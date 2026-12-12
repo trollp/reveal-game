@@ -75,6 +75,14 @@ const CHARACTERS = {
     top: '#7d8188', topShade: '#63666c', topTrim: '#b9bcc2',
     legs: '#3e5d86', legsShade: '#2f4868', shoes: '#ececec',
   },
+  // Gábor: brown hair, dark blue shirt with tiny white dots, brown trousers
+  npc_gabor: {
+    tall: true, hairStyle: 'swept', smile: 'closed', collar: '#26324f', dots: '#f4f4f4',
+    hair: '#6a4528', hairShade: '#4c311c', hairHi: '#8a6240', brow: '#4c311c',
+    skin: '#efc6a6', skinShade: '#d8a684',
+    top: '#26324f', topShade: '#1c2540',
+    legs: '#7a5536', legsShade: '#614228', shoes: '#3a2a20',
+  },
   // Alexandra: Johan's girlfriend, long blond hair, dark green knit
   npc_alexandra: {
     tall: false, hairStyle: 'long', smile: 'closed',
@@ -199,6 +207,7 @@ function drawFrame(sheet, f, s, pose) {
     rect(tx0 + 1, sh + 1, tw - 1, hip - sh, s.vest); rect(tx0 + 1, sh + 1, 2, hip - sh, s.vestShade);
     rect(16, sh, 2, 4, s.top); px(17, sh + 6, s.vestShade); px(17, sh + 9, s.vestShade);
   }
+  if (s.dots) for (let y = sh + 2; y < hip - 1; y += 3) for (let x = tx0 + 3 + (y % 2); x < tx0 + tw; x += 3) px(x, y, s.dots);   // tiny white dots
   if (s.collar) { rect(14, sh, 2, 2, s.collar); rect(18, sh, 2, 2, s.collar); }                 // a shirt collar
   // neck + head
   rect(15, sh - 2, 3, 2, s.skinShade);

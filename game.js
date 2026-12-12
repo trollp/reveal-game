@@ -736,7 +736,7 @@ function freshLiving() {
     { sprite: 'assets/npc_kid2.png', x: 272.05, face: 1, scale: 0.36 },   // ...and 1 year old, both on their own feet
     { sprite: 'assets/npc_friend1.png', x: 272.9, face: 1 },
     { sprite: 'assets/npc_peti.png', x: 274.4, face: 1 },
-    { sprite: 'assets/npc_friend2.png', x: 286.7, face: -1 }, { sprite: 'assets/npc_friend3.png', x: 288.1, face: -1 },
+    { sprite: 'assets/npc_gabor.png', x: 286.7, face: -1 }, { sprite: 'assets/npc_friend3.png', x: 288.1, face: -1 },
   ].map(g => Object.assign(g, { wx: g.x * T }));
   for (const g of guests.concat([{ sprite: 'assets/npc_johan.png' }, { sprite: 'assets/npc_alexandra.png' }])) if (!npcImgs[g.sprite]) { const im = new Image(); im.src = g.sprite; npcImgs[g.sprite] = im; }
   return { active: false, t: 0, guests, johan: { sprite: 'assets/npc_johan.png', wx: 289 * T, face: -1, walk: false },
@@ -752,7 +752,7 @@ function freshNursery() {
   return { active: false, done: false, phase: 'tear', cells, total, left: total, t: 0, sndT: 0 };
 }   // what each player picked up (PhD cap, work badge), floating texts
 const npcImgs = {};
-for (const n of ['balint', 'peti', 'johan', 'alexandra', 'kid1', 'kid2', 'friend1', 'friend2', 'friend3', 'nurse1', 'nurse2']) { const im = new Image(); im.src = `assets/npc_${n}.png`; npcImgs[`assets/npc_${n}.png`] = im; }   // load everyone up front
+for (const n of ['balint', 'peti', 'johan', 'alexandra', 'gabor', 'kid1', 'kid2', 'friend1', 'friend2', 'friend3', 'nurse1', 'nurse2']) { const im = new Image(); im.src = `assets/npc_${n}.png`; npcImgs[`assets/npc_${n}.png`] = im; }   // load everyone up front
 function groundTop(tx) {
   for (let ty = 0; ty < GH; ty++) { const c = tile(tx, ty); if (solid(c) && c !== 'c') return ty * T; }
   return GH * T;
