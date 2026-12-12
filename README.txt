@@ -139,9 +139,8 @@ THE GAME – Botond & Nika's story, about 3–5 minutes
 
 SAILING MUSIC
   While you sail, the game plays assets/sailing.mp3 (set in config.js,
-  sailMusic). The file is NOT in the GitHub repo (it is someone else's
-  music): copy your mp3 into the assets folder with that name. Without it
-  the sailing is simply quiet. The music fades out when you drop anchor.
+  sailMusic; leave it "" for quiet sailing). It fades out when you drop
+  anchor. To use another tune, replace that file (keep the name).
 
 FILES YOU CAN EDIT (Notepad is fine)
   config.js   – title and final texts (endText), colours, music;
