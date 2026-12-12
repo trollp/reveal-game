@@ -249,13 +249,13 @@ ok(L.cake, 'Johan pulls the cake out of thin air');
 step(120 * 4);
 ok(L.t > 7.2, '"Time to cut the cake!"');
 ok(G.revealT < 0 && G.palT !== undefined, 'and nothing was revealed: no pink, no blue');
-step(120 * 20);
-ok(L.active && G.state === 'play', 'the picture stays: now the real cake comes in');
-// --- level 2: only a friend starts it, by holding L for 2 seconds once the cake is out
+step(120 * 8);
+ok(L.active && G.state === 'play' && !G.fade, 'the picture stays a while: now the real cake comes in');
 E.hold('KeyL', true); step(120 * 1); E.hold('KeyL', false); step(60);
 ok(!G.fade && L.active, 'a short press of L does nothing');
-E.hold('KeyL', true); step(120 * 2.2); E.hold('KeyL', false);
-ok(!!G.fade, 'holding L for 2 s starts level 2');
+// --- level 2 comes by itself, 20 s after "Time to cut the cake!"
+for (let t = 0; t < 120 * 20 && !G.fade; t++) step(1);
+ok(!!G.fade && L.t > 7.2 + 19 && L.t < 7.2 + 21, `level 2 starts by itself (${(L.t - 7.2).toFixed(1)} s after the line)`);
 for (let t = 0; t < 120 * 10 && G.fade; t++) step(1);
 ok(!L.active && G.players.every(p => p.x < 236 * T) && G.fade === null, 'spring: back in the garden');
 ok(G.caption && /It's time, let's drive to the hospital!/.test(G.caption.text), 'out in the garden: "It\'s time, let\'s drive to the hospital!"');

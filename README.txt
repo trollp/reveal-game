@@ -23,16 +23,17 @@ THE GAME DOES NOT REVEAL ANYTHING
   air, "Time to cut the cake!" appears, and the picture stays on screen.
   That is the moment the real Johan brings in the real cake.
 
-LEVEL 2 – AFTER THE CAKE HAS BEEN CUT (started by a friend)
-  While the living room picture is on screen, HOLD L on the keyboard for
-  2 seconds. Nothing on screen mentions it, so nobody starts it by
-  accident. "Level 2 – Spring": the drive to Södertälje
-  hospital. It ends neutral too – nothing is revealed.
+LEVEL 2 – AFTER THE CAKE HAS BEEN CUT (comes by itself)
+  20 seconds after "Time to cut the cake!" level 2 starts on its own
+  ("Level 2 – Spring"): the drive to Södertälje hospital and life with
+  minivän. It ends neutral too – nothing is revealed.
+  Want more or less time? Change level2After in config.js (seconds).
+  To start it at once, HOLD L on the keyboard for 2 seconds.
 
 SECRET TEST KEYS (title screen, keyboard)
   A number key starts the game at that part of the story; nothing on
   screen mentions them:
-    L level 2 (with the "Level 2 – Spring" card, like holding L after the cake)
+    L level 2 (with the "Level 2 – Spring" card, as it comes after the cake)
     1 Stockholm   2 the wall   3 the harbour   4 sailing   5 Rönninge
     6 the nursery   7 the living room   8 level 2: spring garden
     9 the drive   0 the hospital corridor
@@ -97,9 +98,8 @@ THE GAME – Botond & Nika's story, about 3–5 minutes
      big TV with their controllers – the TV shows this very game – with
      Bálint, Peti, Johan and other friends around. Johan pulls a cake out
      of thin air, everyone cheers: "Time to cut the cake!" and "We can't
-     wait to meet you, minivän!". The game stays on this picture; Esc
-     returns to the title.
-  LEVEL 2 (hold L for 2 s in the living room, see above), about 2 minutes
+     wait to meet you, minivän!". 20 seconds later level 2 begins.
+  LEVEL 2 (starts by itself 20 s after the cake, see above)
   7. Spring in the garden at Barrstigen: "It's time, let's drive to the hospital!"
      Both walk to the car.
   8. The drive (top-down, the real route Rönninge -> E4/E20 -> Södertälje

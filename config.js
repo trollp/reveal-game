@@ -36,6 +36,7 @@ window.CONFIG = {
   // Optional music files (mp3/ogg in assets). Leave "" for none.
   music: "",          // e.g. "assets/music.mp3"
   sailMusic: "assets/sailing.mp3",   // plays while you sail
+  level2After: 20,   // seconds after "Time to cut the cake!" until level 2 starts by itself
   revealMusic: "",    // e.g. "assets/reveal.mp3"
   soundEffects: true,
 

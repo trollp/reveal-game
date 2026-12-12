@@ -726,7 +726,7 @@ let nursery = null, door = null;
 // ---- the ending: the living room at Barrstigen 5, everyone gathered in front of the TV
 const LIV = { col: 268, x0: 269 * T, y0: 6 * T, w: 22 * T, h: 8 * T };
 const TV = { x: 279.5 * T - 136, y: 14 * T - 64 - 153, w: 272, h: 153 };   // on its feet, on the sideboard
-const JOHAN_AT = 284.2 * T, CAKE_AT = 5.4, LINE_AT = 7.2;
+const JOHAN_AT = 284.2 * T, CAKE_AT = 5.4, LINE_AT = 7.2, L2_AFTER = Math.max(0, +(C.level2After ?? 20) || 0);
 let living = null;
 const TV_DEPTH = 3;   // how many TVs-inside-TVs are drawn
 function freshLiving() {
@@ -882,9 +882,10 @@ function updateLiving(dt) {
   const L = living;
   if (!L || !L.active || fade) return;   // the scene starts once the room has faded in
   L.t += dt;
-  // level 2 is started by a friend, once the cake has been cut: HOLD L for 2 seconds (nothing on screen gives it away)
+  // level 2 comes by itself a while after "Time to cut the cake!" (C.level2After seconds);
+  // holding L for 2 seconds starts it straight away
   l2Hold = L.t > LINE_AT && keys.has('KeyL') ? l2Hold + dt : 0;
-  if (l2Hold >= 2) { l2Hold = 0; SFX.lamp(); startFade(startLevel2, 'Level 2', 'Spring', 2.2); return; }
+  if (l2Hold >= 2 || L.t > LINE_AT + L2_AFTER) { l2Hold = 0; SFX.lamp(); startFade(startLevel2, 'Level 2', 'Spring', 2.2); return; }
   const j = L.johan;
   j.walk = L.t > 2.2 && j.wx > JOHAN_AT;
   if (j.walk) j.wx = Math.max(JOHAN_AT, j.wx - 70 * dt);
