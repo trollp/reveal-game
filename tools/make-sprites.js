@@ -121,12 +121,13 @@ const CHARACTERS = {
     top: '#4f9e96', topShade: '#3d807a',
     legs: '#4f9e96', legsShade: '#3d807a', shoes: '#f2f2f2',
   },
+  // the friend on the far right: brown hair, brown sweater, trousers a darker brown
   npc_friend3: {
-    tall: false, hairStyle: 'long', freckles: '#d09a74',
-    hair: '#e6cf8f', hairShade: '#c9b06e', hairHi: '#f4e3b0', brow: '#bfa262',
-    skin: '#f7dcc8', skinShade: '#e5bca2',
-    top: '#b5562e', topShade: '#934423',
-    legs: '#3b3f4a', legsShade: '#2c2f38', shoes: '#5a3a24',
+    tall: true, hairStyle: 'tousled', knit: true, smile: 'closed',
+    hair: '#5a3a22', hairShade: '#402816', hairHi: '#7a5434', brow: '#402816',
+    skin: '#f1c9aa', skinShade: '#d9a886',
+    top: '#8a5a36', topShade: '#6e4628', topTrim: '#7c5030',
+    legs: '#4e3626', legsShade: '#3c291c', shoes: '#2a2020',
   },
 };
 
