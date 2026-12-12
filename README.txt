@@ -1,7 +1,16 @@
 BOTOND & NIKA – 2-player co-op platformer for the reveal party
 ==============================================================
 
-HOW TO RUN (Windows)
+HOW TO RUN (Windows) – the easy way: ONE FILE
+  1. Send them dist/Boti-and-Nika.html (about 2.3 MB). That one file is
+     the whole game: code, level, every character and the sailing music.
+  2. Save it anywhere (e.g. the Desktop) and double-click it. It opens
+     in Edge (or Chrome). Nothing to install, no internet needed.
+  3. Press F for fullscreen. Plug in controllers or use the keyboard.
+  Tip: send it as a file (e-mail attachment, USB stick, OneDrive/Google
+  Drive download). If Windows asks how to open it, pick Edge or Chrome.
+
+HOW TO RUN – from the folder
   1. Unzip the folder anywhere.
   2. Double-click index.html (opens in Chrome or Edge; Chrome recommended).
   3. Press F for fullscreen.
@@ -154,6 +163,8 @@ FOR DEVELOPERS (needs Node.js; not needed to play)
   node tools/make-sprites.js   redraws the characters in assets/ (colours
                                and looks are at the top of the file)
   node tools/test-game.js      plays the whole game through headlessly
+  node tools/make-single.js    rebuilds dist/Boti-and-Nika.html, the one-file
+                               version, after any change to the game
 
 REPLACING THE CHARACTERS
   See sprite-templates/. Each character is ONE png: 6 frames side by side,
