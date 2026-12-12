@@ -102,10 +102,12 @@ const SFX = {
   firework: () => { noise(0.4, 0.06, 0, false, 2500); },
 };
 let musicEl = null;
-function playMusic(src) {
+let musicSrc = '';
+function playMusic(src, vol = 0.5) {
   if (musicEl) { musicEl.pause(); musicEl = null; }
+  musicSrc = src || '';
   if (!src) return;
-  musicEl = new Audio(src); musicEl.loop = true; musicEl.volume = 0.5;
+  musicEl = new Audio(src); musicEl.loop = true; musicEl.volume = vol;
   musicEl.play().catch(() => { });
 }
 
@@ -1068,6 +1070,7 @@ function updateNursery(dt) {
 }
 function arriveRonninge() {
   sailed = true; sail = null; state = 'play'; playT = 2;
+  if (musicSrc !== (C.music || '')) playMusic(C.music);
   const ax = arrive ? arrive.wx : players[0].x, gy = groundTop(Math.floor(ax / T) + 1);
   players.forEach((p, i) => {
     p.x = ax + 4 + i * 30; p.y = gy - p.h - 1; p.vx = p.vy = 0; p.face = 1; p.offT = 0;
@@ -1666,6 +1669,7 @@ function startSail() {
     luff: false, stall: false, irons: false, t: 0, gate: 0, phase: 'sail', at: 0, flapT: 0,
     cam: { x: 0, y: 0 }, bumpT: 0, wakeT: 0, wake: [], fx: [], streaks: [], starP: null, lower: 0, wind: windAt(210, 650, 0) };
   sailCamera(true);
+  if (C.sailMusic) playMusic(C.sailMusic, 0.45);
   for (let i = 0; i < 70; i++) sail.streaks.push({ x: sail.cam.x + rnd(0, VW), y: sail.cam.y + rnd(0, VH), life: rnd(0, 2) });
   showCard('Set sail!', `${NAMES[0]} steers  ·  ${NAMES[1]} trims the sail`);
 }
@@ -1765,7 +1769,11 @@ function updateSail(dt) {
     }
     if (Math.hypot(s.x - GOAL.x, s.y - GOAL.y) < 85) { s.phase = 'anchor'; s.at = 0; SFX.lamp(); }
   } else {
-    // day turns to night, the stars come out, and one falls
+    // day turns to night, the stars come out, and one falls (the sailing music fades away)
+    if (musicEl && C.sailMusic && musicSrc === C.sailMusic) {
+      musicEl.volume = Math.max(0, musicEl.volume - dt * 0.25);
+      if (musicEl.volume <= 0.01) { musicEl.pause(); musicEl = null; musicSrc = ''; }
+    }
     s.night = clamp((s.at - NIGHT_AT) / NIGHT_LEN, 0, 1);
     if (s.at > STAR_AT && !s.starP) { s.starP = { x0: VW * 0.86, y0: 50, t: 0 }; tone(2093, 1.2, 'triangle', 0.025, 1568); }
     if (s.starP) s.starP.t += dt;

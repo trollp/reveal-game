@@ -35,6 +35,7 @@ window.CONFIG = {
 
   // Optional music files (mp3/ogg in assets). Leave "" for none.
   music: "",          // e.g. "assets/music.mp3"
+  sailMusic: "assets/sailing.mp3",   // plays while you sail (not in the repo: copy the file in, see README)
   revealMusic: "",    // e.g. "assets/reveal.mp3"
   soundEffects: true,
 
