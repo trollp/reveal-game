@@ -73,6 +73,29 @@ const CHARACTERS = {
     top: '#7d8188', topShade: '#63666c', topTrim: '#b9bcc2',
     legs: '#3e5d86', legsShade: '#2f4868', shoes: '#ececec',
   },
+  // Alexandra: Johan's girlfriend, long blond hair, dark green knit
+  npc_alexandra: {
+    tall: false, hairStyle: 'long', knit: true, smile: 'closed',
+    hair: '#ecd28a', hairShade: '#cdb26a', hairHi: '#f7e7b0', brow: '#c9ad6a',
+    skin: '#f6dac8', skinShade: '#e3baa2',
+    top: '#3f6a52', topShade: '#2f523f', topTrim: '#4a7a5e',
+    legs: '#2f3340', legsShade: '#22252f', shoes: '#4a3424',
+  },
+  // Bálint's and Lili's two little ones (drawn small in the game)
+  npc_kid1: {
+    tall: false, hairStyle: 'swept',
+    hair: '#6a4a30', hairShade: '#4e3520', hairHi: '#8a6a48', brow: '#5a3e28',
+    skin: '#f4d6c0', skinShade: '#e0b89e',
+    top: '#f2c14e', topShade: '#d6a536',
+    legs: '#4a6a8a', legsShade: '#3a5470', shoes: '#c0392b',
+  },
+  npc_kid2: {
+    tall: false, hairStyle: 'long',
+    hair: '#3a2a20', hairShade: '#281c14', hairHi: '#5a4234', brow: '#3a2a20',
+    skin: '#f4d6c0', skinShade: '#e0b89e',
+    top: '#7cb87a', topShade: '#5f9a5e',
+    legs: '#5a4a6a', legsShade: '#463a54', shoes: '#f2f2f2',
+  },
   // two nurses at Södertälje hospital, in teal scrubs
   npc_nurse1: {
     tall: false, hairStyle: 'long', smile: 'closed',

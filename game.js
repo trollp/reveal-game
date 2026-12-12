@@ -731,12 +731,16 @@ let living = null;
 const TV_DEPTH = 3;   // how many TVs-inside-TVs are drawn
 function freshLiving() {
   const guests = [
-    { sprite: 'assets/npc_balint.png', x: 271.4, face: 1 }, { sprite: 'assets/npc_friend1.png', x: 272.9, face: 1 },
+    { sprite: 'assets/npc_kid1.png', x: 270.75, face: 1, scale: 0.46 },   // Bálint's and Lili's little ones: 3 years old...
+    { sprite: 'assets/npc_balint.png', x: 271.4, face: 1 },
+    { sprite: 'assets/npc_kid2.png', x: 272.05, face: 1, scale: 0.36 },   // ...and 1 year old, both on their own feet
+    { sprite: 'assets/npc_friend1.png', x: 272.9, face: 1 },
     { sprite: 'assets/npc_peti.png', x: 274.4, face: 1 },
-    { sprite: 'assets/npc_friend2.png', x: 285.9, face: -1 }, { sprite: 'assets/npc_friend3.png', x: 287.4, face: -1 },
+    { sprite: 'assets/npc_friend2.png', x: 286.7, face: -1 }, { sprite: 'assets/npc_friend3.png', x: 288.1, face: -1 },
   ].map(g => Object.assign(g, { wx: g.x * T }));
-  for (const g of guests.concat([{ sprite: 'assets/npc_johan.png' }])) if (!npcImgs[g.sprite]) { const im = new Image(); im.src = g.sprite; npcImgs[g.sprite] = im; }
-  return { active: false, t: 0, guests, johan: { sprite: 'assets/npc_johan.png', wx: 289 * T, face: -1, walk: false }, cake: false, magic: false };
+  for (const g of guests.concat([{ sprite: 'assets/npc_johan.png' }, { sprite: 'assets/npc_alexandra.png' }])) if (!npcImgs[g.sprite]) { const im = new Image(); im.src = g.sprite; npcImgs[g.sprite] = im; }
+  return { active: false, t: 0, guests, johan: { sprite: 'assets/npc_johan.png', wx: 289 * T, face: -1, walk: false },
+    alex: { sprite: 'assets/npc_alexandra.png', wx: 290.1 * T, face: -1, walk: false }, cake: false, magic: false };
 }
 function freshNursery() {
   const cells = new Uint8Array(NUR.nx * NUR.ny);           // 0 old wallpaper, 1 bare, 2 painted, 3 window
@@ -748,7 +752,7 @@ function freshNursery() {
   return { active: false, done: false, phase: 'tear', cells, total, left: total, t: 0, sndT: 0 };
 }   // what each player picked up (PhD cap, work badge), floating texts
 const npcImgs = {};
-for (const n of ['balint', 'peti', 'johan', 'friend1', 'friend2', 'friend3', 'nurse1', 'nurse2']) { const im = new Image(); im.src = `assets/npc_${n}.png`; npcImgs[`assets/npc_${n}.png`] = im; }   // load everyone up front
+for (const n of ['balint', 'peti', 'johan', 'alexandra', 'kid1', 'kid2', 'friend1', 'friend2', 'friend3', 'nurse1', 'nurse2']) { const im = new Image(); im.src = `assets/npc_${n}.png`; npcImgs[`assets/npc_${n}.png`] = im; }   // load everyone up front
 function groundTop(tx) {
   for (let ty = 0; ty < GH; ty++) { const c = tile(tx, ty); if (solid(c) && c !== 'c') return ty * T; }
   return GH * T;
@@ -884,8 +888,11 @@ function updateLiving(dt) {
   const j = L.johan;
   j.walk = L.t > 2.2 && j.wx > JOHAN_AT;
   if (j.walk) j.wx = Math.max(JOHAN_AT, j.wx - 70 * dt);
+  const al = L.alex, ALEX_AT = JOHAN_AT + 1.15 * T;               // Alexandra, at his side: the cake is from both of them
+  al.walk = L.t > 2.2 && al.wx > ALEX_AT;
+  if (al.walk) al.wx = Math.max(ALEX_AT, al.wx - 70 * dt);
   // Johan waves his hands... sparkles gather... and a cake appears out of thin air
-  const hx = j.wx - 10, hy = 14 * T - 26;
+  const hx = (j.wx + L.alex.wx) / 2 + 16, hy = 14 * T - 26;
   if (L.t > CAKE_AT - 1.4 && !L.cake) {
     if (!L.magic) { L.magic = true; [784, 988, 1175, 1568, 1976].forEach((f, i) => tone(f, 0.3, 'triangle', 0.05, null, i * 0.2)); }
     if (Math.random() < dt * 40) { const a = rnd(0, 6.28), r = rnd(30, 60); particles.push({ x: hx + Math.cos(a) * r, y: hy + Math.sin(a) * r, vx: -Math.cos(a) * r * 1.3, vy: -Math.sin(a) * r * 1.3, g: 0, life: 0.7, size: 3, spark: Math.random() < 0.5 ? '#fff6c8' : '#ffffff', rot: 0, vr: 0 }); }
@@ -1016,11 +1023,20 @@ function drawLiving(depth = 0) {
   const sx = cx + 192;                                                                    // subwoofer: cherry wood, grey front
   ctx.fillStyle = '#8a4a2c'; ctx.fillRect(sx, fy - 50, 50, 50); ctx.fillStyle = '#9c5636'; ctx.fillRect(sx, fy - 50, 50, 3);
   ctx.fillStyle = '#3c4552'; ctx.beginPath(); ctx.moveTo(sx + 6, fy - 4); ctx.lineTo(sx + 6, fy - 30); ctx.quadraticCurveTo(sx + 6, fy - 46, sx + 24, fy - 46); ctx.lineTo(sx + 46, fy - 46); ctx.lineTo(sx + 46, fy - 4); ctx.fill();
-  // the guests (and Johan, coming in with... nothing, yet)
+  // the guests, the little ones (and Johan and Alexandra, coming in with... nothing, yet)
   const cheer = L.cake;
-  for (const gst of L.guests) drawNpc(gst.wx - cam.x + 16, fy, gst, cheer ? (Math.floor(time * 2 + gst.x) % 2 ? 5 : 0) : 0);
-  const j = L.johan, jx = j.wx - cam.x + 16;
-  drawNpc(jx, fy, j, j.walk ? [1, 2, 3, 2][Math.floor(time * 8) % 4] : (L.magic && !L.cake) ? 5 : 0);
+  for (const gst of L.guests) {
+    drawNpc(gst.wx - cam.x + 16, fy, gst, gst.carries ? 0 : cheer ? (Math.floor(time * 2 + gst.x) % 2 ? 5 : 0) : 0);
+    if (gst.carries) {                                     // the little one sits on dad's arm, bouncing when everyone cheers
+      const gx = gst.wx - cam.x + 16, bob = cheer ? Math.abs(Math.sin(time * 5)) * 2 : 0;
+      drawNpc(gx + 8 * (gst.face || -1), fy - 17 - bob, { sprite: gst.carries, face: gst.face, scale: 0.34 }, cheer ? 5 : 0);
+      ctx.fillStyle = '#f2ece0'; ctx.fillRect(gx + 2 * (gst.face || -1) - 4, fy - 20, 12, 3);   // dad's arm under the little one
+    }
+  }
+  for (const who of [L.alex, L.johan]) {                       // Johan and Alexandra, coming in together
+    const wf = who.walk ? [1, 2, 3, 2][Math.floor(time * 8 + (who === L.alex ? 1 : 0)) % 4] : (L.magic && !L.cake) ? 5 : 0;
+    drawNpc(who.wx - cam.x + 16, fy, who, wf);
+  }
 }
 function drawCake(x, y) {               // white cake, two tiers, gives nothing away; y = bottom
   ctx.fillStyle = '#d9c7a8'; ctx.fillRect(x - 18, y - 2, 36, 3);              // plate
@@ -1040,7 +1056,7 @@ function drawLivingFront() {            // things in front of the people: the ca
     const hx = p.x + p.w / 2 + p.face * 7 - cam.x, hy = p.y + 27 - cam.y;
     ctx.fillStyle = '#2b2d33'; ctx.fillRect(hx - 5, hy - 2, 10, 5); ctx.fillStyle = '#c0392b'; ctx.fillRect(hx + 1, hy - 1, 2, 2);
   }
-  if (L.cake) drawCake(L.johan.wx - cam.x + 16 - 12, 14 * T - 18 - cam.y);
+  if (L.cake) drawCake((L.johan.wx + L.alex.wx) / 2 - cam.x + 16, 14 * T - 18 - cam.y);
   if (L.t > LINE_AT) {
     const a = clamp((L.t - LINE_AT) / 0.8, 0, 1), s = 0.85 + 0.15 * easeOutBack(a);
     ctx.globalAlpha = a; ctx.save(); ctx.translate(VW / 2, 70); ctx.scale(s, s);
@@ -1601,7 +1617,8 @@ function drawNpc(x, gy, p, frame) {
   if (im && im.complete && im.naturalWidth) {
     const fw = im.naturalWidth / 6, f = frame !== undefined ? frame : Math.floor(time * 2 + p.x) % 2 ? 5 : 0;
     ctx.save(); ctx.translate(x, gy); ctx.scale(p.face || -1, 1);   // facing the arriving players unless told otherwise
-    ctx.drawImage(im, f * fw, 0, fw, im.naturalHeight, -16, -48, 32, 48);
+    const k = p.scale || 1;
+    ctx.drawImage(im, f * fw, 0, fw, im.naturalHeight, -16 * k, -48 * k, 32 * k, 48 * k);
     ctx.restore();
   }
 }
